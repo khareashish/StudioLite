@@ -1,0 +1,2517 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StudioLite — Video & Image Editor + Compare</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Font: Inter & JetBrains Mono for timestamps -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            panel: '#14171f',
+            surface: '#1c202b',
+            borderDark: '#2a3040',
+            accent: '#3b82f6',
+            accentHover: '#2563eb'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom dark scrollbars & dual-range slider styling for Windows desktop ergonomics */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #11131a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2d3548;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #434f6b;
+    }
+
+    /* Checkerboard background behind transparent/letterboxed canvas */
+    .canvas-checkerboard {
+      background-color: #0b0d12;
+      background-image: 
+        linear-gradient(45deg, #12151e 25%, transparent 25%), 
+        linear-gradient(-45deg, #12151e 25%, transparent 25%), 
+        linear-gradient(45deg, transparent 75%, #12151e 75%), 
+        linear-gradient(-45deg, transparent 75%, #12151e 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+
+    /* Dual-handle range slider overlay */
+    .dual-range-input {
+      pointer-events: none;
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+    }
+    .dual-range-input::-webkit-slider-thumb {
+      pointer-events: auto;
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 24px;
+      border-radius: 4px;
+      background: #3b82f6;
+      border: 2px solid #ffffff;
+      cursor: ew-resize;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+    }
+    .dual-range-input::-moz-range-thumb {
+      pointer-events: auto;
+      width: 16px;
+      height: 24px;
+      border-radius: 4px;
+      background: #3b82f6;
+      border: 2px solid #ffffff;
+      cursor: ew-resize;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+    }
+  </style>
+</head>
+<body class="bg-[#0b0d12] text-slate-100 font-sans antialiased h-screen w-screen overflow-hidden flex flex-col select-none">
+
+  <!-- ================= TOP HEADER BAR ================= -->
+  <header class="h-14 bg-panel border-b border-borderDark px-4 flex items-center justify-between shrink-0 z-20">
+    <!-- Brand & Mode Switcher -->
+    <div class="flex items-center gap-4">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-md shadow-blue-500/20">
+          <i data-lucide="clapperboard" class="w-4 h-4 text-white"></i>
+        </div>
+        <div>
+          <h1 class="text-sm font-bold tracking-tight text-white leading-none">StudioLite</h1>
+          <span class="text-[11px] text-slate-400">Local Windows Media Editor</span>
+        </div>
+      </div>
+
+      <div class="h-6 w-px bg-borderDark mx-1 hidden sm:block"></div>
+
+      <!-- Mode Tabs -->
+      <div class="flex bg-[#0e1017] p-1 rounded-xl border border-borderDark">
+        <button id="btnModeSingle" onclick="switchAppMode('single')" class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-accent text-white shadow">
+          <i data-lucide="crop" class="w-3.5 h-3.5"></i>
+          <span>Single Edit</span>
+        </button>
+        <button id="btnModeCompare" onclick="switchAppMode('compare')" class="flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white">
+          <i data-lucide="columns-2" class="w-3.5 h-3.5"></i>
+          <span>Compare (2 Media)</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Right Actions: Sample Demo Loader, Reset & Export -->
+    <div class="flex items-center gap-2.5">
+      <button onclick="loadDemoSample()" title="Load generated test animation to try features immediately" class="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface hover:bg-slate-700/70 border border-borderDark text-xs font-medium text-slate-300 transition">
+        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-400"></i>
+        <span>Load Sample</span>
+      </button>
+
+      <button onclick="resetAllProject()" title="Clear current media and edits" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface hover:bg-red-950/50 hover:border-red-700/60 border border-borderDark text-xs font-medium text-slate-300 hover:text-red-300 transition">
+        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">Reset</span>
+      </button>
+
+      <button id="btnExport" onclick="startExport()" disabled class="flex items-center gap-2 px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-semibold shadow-lg shadow-emerald-600/20 transition">
+        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+        <span id="exportBtnLabel">Export File</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ================= MAIN WORKSPACE ================= -->
+  <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- LEFT / CENTER: CANVAS VIEWPORT & TIMELINE -->
+    <main class="flex-1 flex flex-col min-w-0 bg-[#0b0d12] relative">
+      
+      <!-- Top Viewport Info Bar -->
+      <div class="h-9 px-4 border-b border-borderDark/70 bg-[#10131b] flex items-center justify-between text-xs text-slate-400 shrink-0">
+        <div class="flex items-center gap-3">
+          <span id="canvasResolutionBadge" class="font-mono text-[11px] px-2 py-0.5 rounded bg-surface border border-borderDark text-slate-300">No Media</span>
+          <span id="interactionHint" class="hidden sm:inline text-slate-400">Drop a video or image to begin editing</span>
+        </div>
+        <!-- Crop Edit vs Live Cropped View Toggle (Single Mode only) -->
+        <div id="cropPreviewToggleWrap" class="flex items-center gap-2">
+          <label class="flex items-center gap-1.5 cursor-pointer text-xs text-slate-300">
+            <input type="checkbox" id="chkPreviewCroppedOnly" onchange="toggleCroppedPreviewMode(this.checked)" class="rounded bg-surface border-borderDark text-accent focus:ring-0 cursor-pointer" />
+            <span>Preview Final Crop Only</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Canvas Area -->
+      <div id="viewportContainer" class="flex-1 relative canvas-checkerboard flex items-center justify-center p-3 sm:p-5 overflow-hidden"
+           ondragover="handleViewportDragOver(event)" ondragleave="handleViewportDragLeave(event)" ondrop="handleViewportDrop(event)">
+        
+        <!-- Empty State Dropzone (Single Mode) -->
+        <div id="emptyStateSingle" class="max-w-md w-full rounded-2xl border-2 border-dashed border-slate-700 bg-panel/90 p-8 text-center shadow-2xl transition-all">
+          <div class="w-14 h-14 rounded-2xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center mx-auto mb-4 text-blue-400">
+            <i data-lucide="upload-cloud" class="w-7 h-7"></i>
+          </div>
+          <h2 class="text-base font-semibold text-white mb-1">Load Video or Image</h2>
+          <p class="text-xs text-slate-400 mb-5">Drag & drop an MP4, WebM, MOV, PNG, JPG, or WebP file right here, or browse from your laptop.</p>
+          <button onclick="document.getElementById('fileInputSingle').click()" class="px-5 py-2.5 rounded-xl bg-accent hover:bg-accentHover text-white text-xs font-semibold shadow-lg shadow-blue-600/25 transition inline-flex items-center gap-2">
+            <i data-lucide="folder-open" class="w-4 h-4"></i>
+            <span>Choose Media File</span>
+          </button>
+        </div>
+
+        <!-- Empty State Dropzone (Compare Mode) -->
+        <div id="emptyStateCompare" class="hidden max-w-2xl w-full grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Slot A -->
+          <div onclick="document.getElementById('fileInputCompareA').click()"
+               ondragover="event.preventDefault(); event.stopPropagation();"
+               ondrop="handleSlotDrop(event, 'A')"
+               class="cursor-pointer rounded-2xl border-2 border-dashed border-blue-500/40 hover:border-blue-400 bg-panel/90 p-6 text-center transition group">
+            <div class="w-11 h-11 rounded-xl bg-blue-500/15 text-blue-400 flex items-center justify-center mx-auto mb-3 group-hover:scale-105 transition">
+              <span class="font-bold text-sm">A</span>
+            </div>
+            <h3 class="text-sm font-semibold text-white mb-1">Load Media A (Left / Top)</h3>
+            <p class="text-xs text-slate-400 mb-3">Drop video or image here or click to browse</p>
+            <span id="emptyCompareAStatus" class="inline-block text-[11px] px-2.5 py-1 rounded-md bg-surface text-slate-300 border border-borderDark">Empty</span>
+          </div>
+
+          <!-- Slot B -->
+          <div onclick="document.getElementById('fileInputCompareB').click()"
+               ondragover="event.preventDefault(); event.stopPropagation();"
+               ondrop="handleSlotDrop(event, 'B')"
+               class="cursor-pointer rounded-2xl border-2 border-dashed border-indigo-500/40 hover:border-indigo-400 bg-panel/90 p-6 text-center transition group">
+            <div class="w-11 h-11 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center mx-auto mb-3 group-hover:scale-105 transition">
+              <span class="font-bold text-sm">B</span>
+            </div>
+            <h3 class="text-sm font-semibold text-white mb-1">Load Media B (Right / Bottom)</h3>
+            <p class="text-xs text-slate-400 mb-3">Drop video or image here or click to browse</p>
+            <span id="emptyCompareBStatus" class="inline-block text-[11px] px-2.5 py-1 rounded-md bg-surface text-slate-300 border border-borderDark">Empty</span>
+          </div>
+        </div>
+
+        <!-- Interactive Render & Overlay Wrapper -->
+        <div id="canvasStageWrap" class="hidden relative flex items-center justify-center max-w-full max-h-full">
+          <!-- Main Output Canvas (also captured by MediaRecorder / toBlob during export) -->
+          <canvas id="editorCanvas" class="rounded-lg shadow-2xl border border-slate-800 block max-w-full max-h-full touch-none"></canvas>
+        </div>
+
+        <!-- Drag-over Highlight Banner -->
+        <div id="dragOverlayBanner" class="hidden pointer-events-none absolute inset-3 rounded-2xl border-2 border-blue-400 bg-blue-950/60 backdrop-blur-xs flex items-center justify-center z-30">
+          <div class="px-6 py-4 rounded-xl bg-panel border border-blue-400/50 text-center shadow-2xl">
+            <p class="text-sm font-semibold text-white">Drop file(s) to load into editor</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- BOTTOM TRANSPORT & TRIM TIMELINE BAR (Visible whenever video is active) -->
+      <div id="videoTransportBar" class="hidden bg-panel border-t border-borderDark px-4 py-3 shrink-0 space-y-2.5">
+        <!-- Row 1: Play/Pause, Scrubber Seekbar, Timestamps, Audio Mute -->
+        <div class="flex items-center gap-3">
+          <button id="btnPlayPause" onclick="togglePlayPause()" class="w-9 h-9 rounded-xl bg-accent hover:bg-accentHover text-white flex items-center justify-center shrink-0 shadow transition" title="Play / Pause (Space)">
+            <i id="iconPlayPause" data-lucide="play" class="w-4 h-4 fill-current"></i>
+          </button>
+
+          <button onclick="seekToTrimStart()" class="p-2 rounded-lg bg-surface hover:bg-slate-700 text-slate-300 border border-borderDark transition" title="Jump to Trim Start">
+            <i data-lucide="skip-back" class="w-3.5 h-3.5"></i>
+          </button>
+
+          <!-- Current Time / Duration Readout -->
+          <div class="font-mono text-xs text-slate-200 bg-[#0e1017] px-2.5 py-1.5 rounded-lg border border-borderDark shrink-0">
+            <span id="lblCurrentTime" class="text-blue-400 font-semibold">00:00.00</span>
+            <span class="text-slate-500 mx-1">/</span>
+            <span id="lblTotalDuration">00:00.00</span>
+          </div>
+
+          <!-- Playhead Seek Slider -->
+          <div class="flex-1 relative flex items-center">
+            <input id="seekSlider" type="range" min="0" max="10" step="0.01" value="0"
+                   oninput="handleSeekSlider(this.value)"
+                   class="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-blue-500" />
+          </div>
+
+          <!-- Loop Toggle -->
+          <button id="btnLoop" onclick="toggleLoopPlayback()" class="px-2.5 py-1.5 rounded-lg bg-blue-500/20 border border-blue-500/40 text-blue-300 text-xs font-medium flex items-center gap-1 transition" title="Loop within Trim Range">
+            <i data-lucide="repeat" class="w-3.5 h-3.5"></i>
+            <span class="hidden md:inline">Loop</span>
+          </button>
+
+          <!-- Mute Toggle -->
+          <button id="btnMute" onclick="toggleMute()" class="p-2 rounded-lg bg-surface hover:bg-slate-700 text-slate-300 border border-borderDark transition" title="Mute / Unmute Preview">
+            <i id="iconVolume" data-lucide="volume-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Row 2: Visual Dual-Handle Trim Range Bar -->
+        <div class="flex items-center gap-3">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-amber-400 shrink-0 flex items-center gap-1">
+            <i data-lucide="scissors" class="w-3.5 h-3.5"></i>
+            <span>Trim Window</span>
+          </span>
+
+          <div class="flex-1 relative h-7 flex items-center">
+            <!-- Base track -->
+            <div class="w-full h-2.5 rounded-full bg-slate-800 border border-slate-700 relative overflow-hidden">
+              <!-- Active trim highlight bar -->
+              <div id="trimHighlightBar" class="absolute top-0 bottom-0 bg-amber-500/40 border-x-2 border-amber-400" style="left: 0%; right: 0%;"></div>
+            </div>
+            <!-- Dual Range Inputs -->
+            <input id="trimRangeStart" type="range" min="0" max="10" step="0.01" value="0"
+                   oninput="handleDualTrimSlider('start', this.value)"
+                   class="dual-range-input absolute inset-0 w-full m-0" />
+            <input id="trimRangeEnd" type="range" min="0" max="10" step="0.01" value="10"
+                   oninput="handleDualTrimSlider('end', this.value)"
+                   class="dual-range-input absolute inset-0 w-full m-0" />
+          </div>
+
+          <span id="lblTrimDurationBadge" class="font-mono text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded shrink-0">
+            Clip: 0.00s
+          </span>
+        </div>
+      </div>
+    </main>
+
+    <!-- RIGHT SIDEBAR: INSPECTOR CONTROLS -->
+    <aside class="w-full lg:w-96 bg-panel border-t lg:border-t-0 lg:border-l border-borderDark flex flex-col shrink-0 max-h-[46vh] lg:max-h-none overflow-hidden">
+      
+      <!-- Inspector Sub-navigation Tabs -->
+      <div class="grid grid-cols-3 border-b border-borderDark bg-[#10131b] shrink-0 text-xs font-semibold">
+        <button id="tabBtnSource" onclick="switchInspectorTab('source')" class="py-3 border-b-2 border-accent text-white flex items-center justify-center gap-1.5 transition">
+          <i id="tabIconSource" data-lucide="crop" class="w-3.5 h-3.5"></i>
+          <span id="tabLabelSource">Media & Crop</span>
+        </button>
+        <button id="tabBtnText" onclick="switchInspectorTab('text')" class="py-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1.5 transition">
+          <i data-lucide="type" class="w-3.5 h-3.5"></i>
+          <span>Text</span>
+          <span id="textCountBadge" class="px-1.5 py-0.2 rounded-full text-[10px] bg-surface text-slate-300">0</span>
+        </button>
+        <button id="tabBtnTrim" onclick="switchInspectorTab('trim')" class="py-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1.5 transition">
+          <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+          <span>Trim & Export</span>
+        </button>
+      </div>
+
+      <!-- Scrollable Inspector Body -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-5">
+
+        <!-- ==================== TAB 1: MEDIA & CROP / COMPARE LAYOUT ==================== -->
+        <div id="inspectorTabSource" class="space-y-5">
+
+          <!-- SINGLE MODE CONTROLS -->
+          <div id="singleModeControls" class="space-y-5">
+            <!-- Loaded File Card -->
+            <div class="p-3.5 rounded-xl bg-surface border border-borderDark space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold text-slate-300 uppercase tracking-wider">Source File</span>
+                <button onclick="document.getElementById('fileInputSingle').click()" class="text-xs text-blue-400 hover:text-blue-300 font-medium flex items-center gap-1">
+                  <i data-lucide="replace" class="w-3 h-3"></i>
+                  <span>Load / Replace</span>
+                </button>
+              </div>
+              <div id="singleFileInfo" class="text-xs text-slate-400 truncate">No file loaded yet.</div>
+            </div>
+
+            <!-- Crop Tool Section -->
+            <div class="p-3.5 rounded-xl bg-surface border border-borderDark space-y-3.5">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-1.5">
+                  <i data-lucide="crop" class="w-4 h-4 text-blue-400"></i>
+                  <h3 class="text-xs font-semibold text-white uppercase tracking-wider">Crop Region</h3>
+                </div>
+                <button onclick="resetCrop()" class="text-[11px] px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-borderDark transition">
+                  Reset Crop
+                </button>
+              </div>
+
+              <!-- Aspect Ratio Presets -->
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1.5">Aspect Ratio Preset</label>
+                <div class="grid grid-cols-5 gap-1.5">
+                  <button onclick="setCropAspectPreset('free')" id="preset_free" class="crop-preset-btn py-1.5 rounded-lg text-xs font-medium bg-accent text-white border border-blue-400/40">Free</button>
+                  <button onclick="setCropAspectPreset('16:9')" id="preset_16:9" class="crop-preset-btn py-1.5 rounded-lg text-xs font-medium bg-[#12151e] hover:bg-slate-800 text-slate-300 border border-borderDark">16:9</button>
+                  <button onclick="setCropAspectPreset('9:16')" id="preset_9:16" class="crop-preset-btn py-1.5 rounded-lg text-xs font-medium bg-[#12151e] hover:bg-slate-800 text-slate-300 border border-borderDark">9:16</button>
+                  <button onclick="setCropAspectPreset('1:1')" id="preset_1:1" class="crop-preset-btn py-1.5 rounded-lg text-xs font-medium bg-[#12151e] hover:bg-slate-800 text-slate-300 border border-borderDark">1:1</button>
+                  <button onclick="setCropAspectPreset('4:3')" id="preset_4:3" class="crop-preset-btn py-1.5 rounded-lg text-xs font-medium bg-[#12151e] hover:bg-slate-800 text-slate-300 border border-borderDark">4:3</button>
+                </div>
+              </div>
+
+              <!-- Fine Crop Numeric Percentage / Pixel Sliders -->
+              <div class="grid grid-cols-2 gap-2.5 pt-1">
+                <div>
+                  <label class="flex justify-between text-[11px] text-slate-400 mb-1">
+                    <span>Left (X)</span>
+                    <span id="lblCropX" class="font-mono text-slate-300">0%</span>
+                  </label>
+                  <input id="sliderCropX" type="range" min="0" max="90" step="0.5" value="0" oninput="updateCropFromSliders('x', this.value)" class="w-full accent-blue-500 cursor-pointer" />
+                </div>
+                <div>
+                  <label class="flex justify-between text-[11px] text-slate-400 mb-1">
+                    <span>Top (Y)</span>
+                    <span id="lblCropY" class="font-mono text-slate-300">0%</span>
+                  </label>
+                  <input id="sliderCropY" type="range" min="0" max="90" step="0.5" value="0" oninput="updateCropFromSliders('y', this.value)" class="w-full accent-blue-500 cursor-pointer" />
+                </div>
+                <div>
+                  <label class="flex justify-between text-[11px] text-slate-400 mb-1">
+                    <span>Width</span>
+                    <span id="lblCropW" class="font-mono text-slate-300">100%</span>
+                  </label>
+                  <input id="sliderCropW" type="range" min="10" max="100" step="0.5" value="100" oninput="updateCropFromSliders('w', this.value)" class="w-full accent-blue-500 cursor-pointer" />
+                </div>
+                <div>
+                  <label class="flex justify-between text-[11px] text-slate-400 mb-1">
+                    <span>Height</span>
+                    <span id="lblCropH" class="font-mono text-slate-300">100%</span>
+                  </label>
+                  <input id="sliderCropH" type="range" min="10" max="100" step="0.5" value="100" oninput="updateCropFromSliders('h', this.value)" class="w-full accent-blue-500 cursor-pointer" />
+                </div>
+              </div>
+
+              <div class="text-[11px] text-slate-400 bg-[#12151e] p-2.5 rounded-lg border border-borderDark flex items-start gap-2">
+                <i data-lucide="mouse-pointer-click" class="w-3.5 h-3.5 text-blue-400 shrink-0 mt-0.5"></i>
+                <span>Tip: Drag the corners, edges, or center of the crop box directly on the preview canvas.</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- COMPARE MODE CONTROLS -->
+          <div id="compareModeControls" class="hidden space-y-4">
+            <!-- Media A & Media B Loader Cards -->
+            <div class="p-3.5 rounded-xl bg-surface border border-borderDark space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold text-white uppercase tracking-wider">Comparison Inputs</span>
+                <button onclick="swapCompareInputs()" class="text-[11px] px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-borderDark flex items-center gap-1 transition" title="Swap A and B">
+                  <i data-lucide="arrow-left-right" class="w-3 h-3"></i>
+                  <span>Swap A/B</span>
+                </button>
+              </div>
+
+              <!-- Slot A -->
+              <div class="p-2.5 rounded-lg bg-[#12151e] border border-borderDark flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-5 h-5 rounded bg-blue-500/20 text-blue-400 text-[11px] font-bold flex items-center justify-center">A</span>
+                    <span id="lblSlotATitle" class="text-xs font-medium text-slate-200 truncate">Left / Top Media</span>
+                  </div>
+                  <p id="infoSlotA" class="text-[11px] text-slate-400 truncate mt-0.5">Not loaded</p>
+                </div>
+                <button onclick="document.getElementById('fileInputCompareA').click()" class="px-2.5 py-1.5 rounded-lg bg-accent hover:bg-accentHover text-white text-xs font-medium shrink-0 transition">
+                  Browse
+                </button>
+              </div>
+
+              <!-- Slot B -->
+              <div class="p-2.5 rounded-lg bg-[#12151e] border border-borderDark flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-5 h-5 rounded bg-indigo-500/20 text-indigo-400 text-[11px] font-bold flex items-center justify-center">B</span>
+                    <span id="lblSlotBTitle" class="text-xs font-medium text-slate-200 truncate">Right / Bottom Media</span>
+                  </div>
+                  <p id="infoSlotB" class="text-[11px] text-slate-400 truncate mt-0.5">Not loaded</p>
+                </div>
+                <button onclick="document.getElementById('fileInputCompareB').click()" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium shrink-0 transition">
+                  Browse
+                </button>
+              </div>
+            </div>
+
+            <!-- Layout & Framing Card -->
+            <div class="p-3.5 rounded-xl bg-surface border border-borderDark space-y-3.5">
+              <h3 class="text-xs font-semibold text-white uppercase tracking-wider">Split Layout & Framing</h3>
+
+              <!-- Side-by-Side vs Top-Bottom -->
+              <div class="grid grid-cols-2 gap-2">
+                <button id="btnLayoutSide" onclick="setCompareLayout('side')" class="p-2.5 rounded-xl border border-blue-500 bg-blue-500/15 text-white text-xs font-semibold flex items-center justify-center gap-2 transition">
+                  <i data-lucide="columns-2" class="w-4 h-4"></i>
+                  <span>Side by Side</span>
+                </button>
+                <button id="btnLayoutStack" onclick="setCompareLayout('stack')" class="p-2.5 rounded-xl border border-borderDark bg-[#12151e] hover:bg-slate-800 text-slate-300 text-xs font-semibold flex items-center justify-center gap-2 transition">
+                  <i data-lucide="rows-2" class="w-4 h-4"></i>
+                  <span>Top - Bottom</span>
+                </button>
+              </div>
+
+              <!-- Fit Mode: Cover vs Contain -->
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1.5">Scaling Fit Inside Each Half</label>
+                <div class="grid grid-cols-2 gap-2">
+                  <button id="btnFitContain" onclick="setCompareFit('contain')" class="py-1.5 px-3 rounded-lg border border-blue-500 bg-blue-500/15 text-white text-xs font-medium transition">
+                    Contain (Full Frame)
+                  </button>
+                  <button id="btnFitCover" onclick="setCompareFit('cover')" class="py-1.5 px-3 rounded-lg border border-borderDark bg-[#12151e] text-slate-300 text-xs font-medium transition">
+                    Cover (Fill Split)
+                  </button>
+                </div>
+              </div>
+
+              <!-- Output Canvas Resolution Preset -->
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1.5">Output Canvas Resolution</label>
+                <select id="selCompareResolution" onchange="updateCompareResolution(this.value)" class="w-full rounded-lg bg-[#12151e] border border-borderDark px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+                  <option value="1920x1080" selected>1920 × 1080 (Full HD 16:9)</option>
+                  <option value="1080x1920">1080 × 1920 (Vertical 9:16)</option>
+                  <option value="1440x1440">1440 × 1440 (Square 1:1)</option>
+                  <option value="2560x1440">2560 × 1440 (QHD 16:9)</option>
+                  <option value="auto">Auto Match Combined Native Size</option>
+                </select>
+              </div>
+
+              <!-- Divider Line Toggle & Quick Labels -->
+              <div class="flex items-center justify-between pt-1">
+                <label class="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
+                  <input type="checkbox" id="chkCompareDivider" checked onchange="state.compare.showDivider = this.checked; requestRender();" class="rounded bg-[#12151e] border-borderDark text-accent focus:ring-0" />
+                  <span>Show Split Divider Line</span>
+                </label>
+
+                <button onclick="addQuickBeforeAfterLabels()" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-blue-300 border border-borderDark transition">
+                  + Add A/B Labels
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- ==================== TAB 2: TEXT OVERLAYS ==================== -->
+        <div id="inspectorTabText" class="hidden space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-semibold text-white uppercase tracking-wider">Text Overlays</h3>
+            <button onclick="addTextLayer()" class="px-3 py-1.5 rounded-lg bg-accent hover:bg-accentHover text-white text-xs font-semibold flex items-center gap-1.5 shadow transition">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>Add Text</span>
+            </button>
+          </div>
+
+          <!-- Layer List -->
+          <div id="textLayersList" class="space-y-2">
+            <!-- Populated dynamically -->
+          </div>
+
+          <!-- Selected Text Layer Editor -->
+          <div id="textLayerEditorCard" class="hidden p-3.5 rounded-xl bg-surface border border-borderDark space-y-3.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-blue-400">Edit Selected Text</span>
+              <button onclick="deleteSelectedTextLayer()" class="text-xs text-red-400 hover:text-red-300 flex items-center gap-1">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                <span>Delete</span>
+              </button>
+            </div>
+
+            <!-- Text Content -->
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Text Content</label>
+              <textarea id="inpTextContent" rows="2" oninput="updateSelectedTextProp('text', this.value)"
+                        class="w-full rounded-lg bg-[#12151e] border border-borderDark px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 resize-none"
+                        placeholder="Enter caption or label..."></textarea>
+            </div>
+
+            <!-- Font Size & Weight -->
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="flex justify-between text-[11px] text-slate-400 mb-1">
+                  <span>Size</span>
+                  <span id="lblTextSize" class="font-mono text-slate-300">48px</span>
+                </label>
+                <input id="inpTextSize" type="range" min="16" max="160" value="48" oninput="updateSelectedTextProp('fontSize', Number(this.value))" class="w-full accent-blue-500 cursor-pointer" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Font Family</label>
+                <select id="selTextFont" onchange="updateSelectedTextProp('fontFamily', this.value)" class="w-full rounded-lg bg-[#12151e] border border-borderDark px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none">
+                  <option value="Inter, sans-serif">Inter Sans</option>
+                  <option value="'JetBrains Mono', monospace">Monospace</option>
+                  <option value="Georgia, serif">Serif Classic</option>
+                  <option value="Impact, sans-serif">Impact Bold</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Colors & Box/Stroke Style -->
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Text Color</label>
+                <div class="flex items-center gap-2 bg-[#12151e] p-1.5 rounded-lg border border-borderDark">
+                  <input id="inpTextColor" type="color" value="#ffffff" oninput="updateSelectedTextProp('color', this.value)" class="w-7 h-6 rounded cursor-pointer bg-transparent border-0" />
+                  <span id="lblTextColorHex" class="font-mono text-xs text-slate-300">#FFFFFF</span>
+                </div>
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Box / Outline Color</label>
+                <div class="flex items-center gap-2 bg-[#12151e] p-1.5 rounded-lg border border-borderDark">
+                  <input id="inpTextBgColor" type="color" value="#000000" oninput="updateSelectedTextProp('bgColor', this.value)" class="w-7 h-6 rounded cursor-pointer bg-transparent border-0" />
+                  <span id="lblTextBgHex" class="font-mono text-xs text-slate-300">#000000</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Background Pill & Stroke Toggles -->
+            <div class="flex items-center gap-4 pt-1">
+              <label class="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
+                <input id="chkTextBgBox" type="checkbox" checked onchange="updateSelectedTextProp('hasBgBox', this.checked)" class="rounded bg-[#12151e] border-borderDark text-accent focus:ring-0" />
+                <span>Background Box</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
+                <input id="chkTextStroke" type="checkbox" onchange="updateSelectedTextProp('hasStroke', this.checked)" class="rounded bg-[#12151e] border-borderDark text-accent focus:ring-0" />
+                <span>Outline Stroke</span>
+              </label>
+            </div>
+
+            <!-- X / Y Position Sliders -->
+            <div class="grid grid-cols-2 gap-3 pt-1">
+              <div>
+                <label class="flex justify-between text-[11px] text-slate-400 mb-1">
+                  <span>Horizontal (X)</span>
+                  <span id="lblTextX" class="font-mono text-slate-300">50%</span>
+                </label>
+                <input id="inpTextX" type="range" min="2" max="98" step="0.5" value="50" oninput="updateSelectedTextProp('xPercent', Number(this.value))" class="w-full accent-blue-500 cursor-pointer" />
+              </div>
+              <div>
+                <label class="flex justify-between text-[11px] text-slate-400 mb-1">
+                  <span>Vertical (Y)</span>
+                  <span id="lblTextY" class="font-mono text-slate-300">85%</span>
+                </label>
+                <input id="inpTextY" type="range" min="4" max="96" step="0.5" value="85" oninput="updateSelectedTextProp('yPercent', Number(this.value))" class="w-full accent-blue-500 cursor-pointer" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== TAB 3: TRIM & EXPORT ==================== -->
+        <div id="inspectorTabTrim" class="hidden space-y-4">
+          <!-- Video Trimming Card -->
+          <div id="trimInspectorCard" class="p-3.5 rounded-xl bg-surface border border-borderDark space-y-3.5">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-1.5">
+                <i data-lucide="scissors" class="w-4 h-4 text-amber-400"></i>
+                <h3 class="text-xs font-semibold text-white uppercase tracking-wider">Video Trim Timestamps</h3>
+              </div>
+              <button onclick="resetTrimBounds()" class="text-[11px] px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-borderDark transition">
+                Full Length
+              </button>
+            </div>
+
+            <div id="noVideoTrimNotice" class="text-xs text-slate-400 bg-[#12151e] p-3 rounded-lg border border-borderDark">
+              Load at least one video file to enable start & end timestamp trimming. Images export immediately as crisp high-res PNGs.
+            </div>
+
+            <div id="videoTrimInputsWrap" class="hidden space-y-3">
+              <!-- Start Time -->
+              <div class="p-2.5 rounded-lg bg-[#12151e] border border-borderDark space-y-2">
+                <div class="flex items-center justify-between">
+                  <label class="text-xs font-medium text-slate-300">Start Timestamp (MM:SS.ms or sec)</label>
+                  <button onclick="setTrimToCurrentPlayhead('start')" class="text-[11px] px-2 py-1 rounded bg-blue-500/15 hover:bg-blue-500/25 text-blue-300 border border-blue-500/30 transition">
+                    Set to Current
+                  </button>
+                </div>
+                <input id="inpTrimStartText" type="text" value="00:00.00" onchange="handleTimestampInput('start', this.value)"
+                       class="w-full font-mono text-xs bg-panel border border-borderDark rounded-lg px-3 py-1.5 text-white focus:outline-none focus:border-blue-500" />
+              </div>
+
+              <!-- End Time -->
+              <div class="p-2.5 rounded-lg bg-[#12151e] border border-borderDark space-y-2">
+                <div class="flex items-center justify-between">
+                  <label class="text-xs font-medium text-slate-300">End Timestamp (MM:SS.ms or sec)</label>
+                  <button onclick="setTrimToCurrentPlayhead('end')" class="text-[11px] px-2 py-1 rounded bg-blue-500/15 hover:bg-blue-500/25 text-blue-300 border border-blue-500/30 transition">
+                    Set to Current
+                  </button>
+                </div>
+                <input id="inpTrimEndText" type="text" value="00:00.00" onchange="handleTimestampInput('end', this.value)"
+                       class="w-full font-mono text-xs bg-panel border border-borderDark rounded-lg px-3 py-1.5 text-white focus:outline-none focus:border-blue-500" />
+              </div>
+
+              <div class="flex items-center justify-between text-xs text-slate-400 px-1">
+                <span>Exported Clip Duration:</span>
+                <span id="lblInspectorClipLen" class="font-mono font-semibold text-amber-300">0.00s</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Export Settings Card -->
+          <div class="p-3.5 rounded-xl bg-surface border border-borderDark space-y-3.5">
+            <div class="flex items-center gap-1.5">
+              <i data-lucide="file-output" class="w-4 h-4 text-emerald-400"></i>
+              <h3 class="text-xs font-semibold text-white uppercase tracking-wider">Export Output</h3>
+            </div>
+
+            <div class="space-y-2 text-xs">
+              <div class="flex justify-between text-slate-400">
+                <span>Detected Output Format:</span>
+                <span id="lblDetectedFormat" class="font-mono text-slate-200 font-medium">—</span>
+              </div>
+              <div class="flex justify-between text-slate-400">
+                <span>Output Dimensions:</span>
+                <span id="lblExportDimensions" class="font-mono text-slate-200 font-medium">—</span>
+              </div>
+            </div>
+
+            <!-- Video Framerate & Quality Selector -->
+            <div id="videoExportSettingsWrap" class="space-y-2.5 pt-1">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Video Frame Rate & Quality</label>
+                <select id="selExportQuality" class="w-full rounded-lg bg-[#12151e] border border-borderDark px-3 py-2 text-xs text-slate-200 focus:outline-none">
+                  <option value="high" selected>High Quality (30 FPS • 12 Mbps)</option>
+                  <option value="ultra">Ultra Smooth (60 FPS • 18 Mbps)</option>
+                  <option value="compact">Compact Shareable (30 FPS • 5 Mbps)</option>
+                </select>
+              </div>
+              <label class="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
+                <input id="chkIncludeAudio" type="checkbox" checked class="rounded bg-[#12151e] border-borderDark text-accent focus:ring-0" />
+                <span>Include Video Audio Track(s)</span>
+              </label>
+            </div>
+
+            <button id="btnSidebarExport" onclick="startExport()" disabled class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-semibold shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 transition">
+              <i data-lucide="download" class="w-4 h-4"></i>
+              <span>Export Final File</span>
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </aside>
+  </div>
+
+  <!-- ================= HIDDEN FILE INPUTS ================= -->
+  <input id="fileInputSingle" type="file" accept="video/*,image/*" class="hidden" onchange="handleFileInputChange(event, 'single')" />
+  <input id="fileInputCompareA" type="file" accept="video/*,image/*" class="hidden" onchange="handleFileInputChange(event, 'A')" />
+  <input id="fileInputCompareB" type="file" accept="video/*,image/*" class="hidden" onchange="handleFileInputChange(event, 'B')" />
+
+  <!-- ================= EXPORT PROGRESS MODAL ================= -->
+  <div id="exportModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="max-w-md w-full rounded-2xl bg-panel border border-borderDark p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+            <i data-lucide="film" class="w-5 h-5 animate-pulse"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-bold text-white">Rendering & Exporting Video</h3>
+            <p id="exportModalSub" class="text-xs text-slate-400">Encoding trimmed clip in real-time...</p>
+          </div>
+        </div>
+        <span id="exportPercentLabel" class="font-mono text-sm font-bold text-emerald-400">0%</span>
+      </div>
+
+      <!-- Progress Bar -->
+      <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden border border-slate-700">
+        <div id="exportProgressBar" class="h-full bg-gradient-to-r from-blue-500 to-emerald-400 transition-all duration-150" style="width: 0%"></div>
+      </div>
+
+      <p class="text-[11px] text-slate-400 leading-relaxed">
+        Keep this window visible while recording finishes so frames render smoothly at full frame rate. Your file will download automatically.
+      </p>
+
+      <div class="flex justify-end">
+        <button onclick="cancelActiveExport()" class="px-3.5 py-1.5 rounded-lg bg-surface hover:bg-red-950/60 text-slate-300 hover:text-red-300 border border-borderDark text-xs font-medium transition">
+          Cancel Export
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= TOAST NOTIFICATION BANNER ================= -->
+  <div id="toastBanner" class="fixed bottom-5 right-5 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-200">
+    <div class="px-4 py-2.5 rounded-xl bg-surface border border-borderDark shadow-2xl flex items-center gap-2.5 text-xs text-white">
+      <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+      <span id="toastMessage">Ready</span>
+    </div>
+  </div>
+
+  <!-- ================= APPLICATION JAVASCRIPT ================= -->
+  <script>
+    // Initialize Lucide vector icons
+    lucide.createIcons();
+
+    /* =========================================================================
+       APPLICATION STATE
+       ========================================================================= */
+    const state = {
+      mode: 'single', // 'single' | 'compare'
+      inspectorTab: 'source', // 'source' | 'text' | 'trim'
+
+      // Media Slots: each holds { type: 'video'|'image', element, name, width, height, duration, url, audioSourceNode }
+      singleMedia: null,
+      compareA: null,
+      compareB: null,
+
+      // Single mode crop box in normalized coordinates [0..1] relative to singleMedia dimensions
+      crop: {
+        x: 0,
+        y: 0,
+        w: 1,
+        h: 1,
+        aspectPreset: 'free', // 'free' | '16:9' | '9:16' | '1:1' | '4:3'
+        previewCroppedOnly: false
+      },
+
+      // Compare mode settings
+      compare: {
+        layout: 'side', // 'side' (Left/Right) | 'stack' (Top/Bottom)
+        fit: 'contain', // 'contain' | 'cover'
+        resolutionPreset: '1920x1080',
+        showDivider: true
+      },
+
+      // Text Overlays (shared system, separate lists per mode so switching modes preserves work cleanly)
+      textLayersSingle: [],
+      textLayersCompare: [],
+      selectedTextId: null,
+
+      // Video Playback & Trim state
+      isPlaying: false,
+      loopPlayback: true,
+      isMuted: false,
+      currentTime: 0,
+      maxDuration: 0,
+      trimStart: 0,
+      trimEnd: 0,
+
+      // Export pipeline state
+      isExporting: false,
+      activeRecorder: null,
+      exportCancelled: false,
+
+      // Canvas pointer interaction state (dragging text or crop handles)
+      pointer: {
+        action: null, // 'move-text' | 'crop-move' | 'crop-nw' | 'crop-ne' | 'crop-sw' | 'crop-se' | 'crop-n' | 'crop-s' | 'crop-w' | 'crop-e'
+        startX: 0,
+        startY: 0,
+        origCrop: null,
+        origTextPos: null
+      }
+    };
+
+    // Web Audio API Context for routing <video> audio cleanly into MediaRecorder exports
+    let audioCtx = null;
+    let audioDest = null;
+
+    // DOM References
+    const canvas = document.getElementById('editorCanvas');
+    const ctx = canvas.getContext('2d');
+
+    /* =========================================================================
+       UTILITY HELPERS
+       ========================================================================= */
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      document.getElementById('toastMessage').textContent = msg;
+      banner.classList.remove('opacity-0', 'translate-y-2');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => {
+        banner.classList.add('opacity-0', 'translate-y-2');
+      }, 2800);
+    }
+
+    // Format seconds to MM:SS.ms (e.g., 01:14.25)
+    function formatTime(sec) {
+      if (!isFinite(sec) || sec < 0) sec = 0;
+      const mins = Math.floor(sec / 60);
+      const rem = sec - mins * 60;
+      const wholeSec = Math.floor(rem);
+      const hundredths = Math.floor((rem - wholeSec) * 100);
+      return `${String(mins).padStart(2, '0')}:${String(wholeSec).padStart(2, '0')}.${String(hundredths).padStart(2, '0')}`;
+    }
+
+    // Parse "MM:SS.ms" or plain seconds string into float seconds
+    function parseTimestamp(str) {
+      if (typeof str !== 'string') return Number(str) || 0;
+      const cleaned = str.trim();
+      if (cleaned.includes(':')) {
+        const parts = cleaned.split(':');
+        if (parts.length === 2) {
+          const m = parseFloat(parts[0]) || 0;
+          const s = parseFloat(parts[1]) || 0;
+          return Math.max(0, m * 60 + s);
+        }
+        if (parts.length === 3) {
+          const h = parseFloat(parts[0]) || 0;
+          const m = parseFloat(parts[1]) || 0;
+          const s = parseFloat(parts[2]) || 0;
+          return Math.max(0, h * 3600 + m * 60 + s);
+        }
+      }
+      const val = parseFloat(cleaned);
+      return isFinite(val) && val >= 0 ? val : 0;
+    }
+
+    function getActiveTextLayers() {
+      return state.mode === 'single' ? state.textLayersSingle : state.textLayersCompare;
+    }
+
+    function getActiveVideos() {
+      const vids = [];
+      if (state.mode === 'single') {
+        if (state.singleMedia && state.singleMedia.type === 'video') vids.push(state.singleMedia);
+      } else {
+        if (state.compareA && state.compareA.type === 'video') vids.push(state.compareA);
+        if (state.compareB && state.compareB.type === 'video') vids.push(state.compareB);
+      }
+      return vids;
+    }
+
+    function hasLoadedMedia() {
+      if (state.mode === 'single') return !!state.singleMedia;
+      return !!(state.compareA || state.compareB);
+    }
+
+    function getBestSupportedVideoMime() {
+      const candidates = [
+        { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4', label: 'MP4 (H.264)' },
+        { mime: 'video/mp4;codecs=avc1', ext: 'mp4', label: 'MP4 (H.264)' },
+        { mime: 'video/mp4', ext: 'mp4', label: 'MP4 Video' },
+        { mime: 'video/webm;codecs=vp9,opus', ext: 'webm', label: 'WebM (VP9)' },
+        { mime: 'video/webm;codecs=vp8,opus', ext: 'webm', label: 'WebM (VP8)' },
+        { mime: 'video/webm', ext: 'webm', label: 'WebM Video' }
+      ];
+      if (typeof MediaRecorder !== 'undefined') {
+        for (const c of candidates) {
+          if (MediaRecorder.isTypeSupported(c.mime)) return c;
+        }
+      }
+      return { mime: '', ext: 'webm', label: 'WebM Video' };
+    }
+
+    /* =========================================================================
+       MODE & TAB NAVIGATION
+       ========================================================================= */
+    function switchAppMode(mode) {
+      if (state.isExporting) return;
+      pausePlayback();
+      state.mode = mode;
+      state.selectedTextId = null;
+
+      // Header tab styling
+      const btnSingle = document.getElementById('btnModeSingle');
+      const btnCompare = document.getElementById('btnModeCompare');
+      if (mode === 'single') {
+        btnSingle.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-accent text-white shadow';
+        btnCompare.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white';
+        document.getElementById('singleModeControls').classList.remove('hidden');
+        document.getElementById('compareModeControls').classList.add('hidden');
+        document.getElementById('cropPreviewToggleWrap').classList.remove('hidden');
+        document.getElementById('tabLabelSource').textContent = 'Media & Crop';
+      } else {
+        btnCompare.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-accent text-white shadow';
+        btnSingle.className = 'flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white';
+        document.getElementById('singleModeControls').classList.add('hidden');
+        document.getElementById('compareModeControls').classList.remove('hidden');
+        document.getElementById('cropPreviewToggleWrap').classList.add('hidden');
+        document.getElementById('tabLabelSource').textContent = 'Inputs & Layout';
+      }
+
+      recalculateTimelineBounds();
+      refreshTextLayersUI();
+      refreshWorkspaceVisibility();
+      requestRender();
+    }
+
+    function switchInspectorTab(tab) {
+      state.inspectorTab = tab;
+      const tabs = ['source', 'text', 'trim'];
+      tabs.forEach(t => {
+        const panel = document.getElementById('inspectorTab' + t.charAt(0).toUpperCase() + t.slice(1));
+        const btn = document.getElementById('tabBtn' + t.charAt(0).toUpperCase() + t.slice(1));
+        if (t === tab) {
+          panel.classList.remove('hidden');
+          btn.classList.add('border-accent', 'text-white');
+          btn.classList.remove('border-transparent', 'text-slate-400');
+        } else {
+          panel.classList.add('hidden');
+          btn.classList.remove('border-accent', 'text-white');
+          btn.classList.add('border-transparent', 'text-slate-400');
+        }
+      });
+      requestRender();
+    }
+
+    /* =========================================================================
+       MEDIA LOADING (DRAG & DROP + FILE PICKER + SAMPLE GENERATOR)
+       ========================================================================= */
+    function handleViewportDragOver(e) {
+      e.preventDefault();
+      document.getElementById('dragOverlayBanner').classList.remove('hidden');
+    }
+
+    function handleViewportDragLeave(e) {
+      if (e.currentTarget.contains(e.relatedTarget)) return;
+      document.getElementById('dragOverlayBanner').classList.add('hidden');
+    }
+
+    function handleViewportDrop(e) {
+      e.preventDefault();
+      document.getElementById('dragOverlayBanner').classList.add('hidden');
+      const files = Array.from(e.dataTransfer.files || []);
+      if (!files.length) return;
+
+      if (state.mode === 'single') {
+        loadMediaFile(files[0], 'single');
+      } else {
+        if (files.length >= 2) {
+          loadMediaFile(files[0], 'A');
+          loadMediaFile(files[1], 'B');
+        } else {
+          // Load into whichever slot is empty first, otherwise A
+          const targetSlot = !state.compareA ? 'A' : (!state.compareB ? 'B' : 'A');
+          loadMediaFile(files[0], targetSlot);
+        }
+      }
+    }
+
+    function handleSlotDrop(e, slot) {
+      e.preventDefault();
+      e.stopPropagation();
+      document.getElementById('dragOverlayBanner').classList.add('hidden');
+      const files = e.dataTransfer.files;
+      if (files && files[0]) {
+        loadMediaFile(files[0], slot);
+      }
+    }
+
+    function handleFileInputChange(e, target) {
+      const file = e.target.files && e.target.files[0];
+      if (file) {
+        loadMediaFile(file, target);
+      }
+      e.target.value = '';
+    }
+
+    function disposeMediaObject(mediaObj) {
+      if (!mediaObj) return;
+      if (mediaObj.type === 'video' && mediaObj.element) {
+        mediaObj.element.pause();
+        mediaObj.element.removeAttribute('src');
+        mediaObj.element.load();
+      }
+      if (mediaObj.url && mediaObj.url.startsWith('blob:')) {
+        URL.revokeObjectURL(mediaObj.url);
+      }
+    }
+
+    function loadMediaFile(file, targetSlot) {
+      const isVideo = file.type.startsWith('video/');
+      const isImage = file.type.startsWith('image/');
+      if (!isVideo && !isImage) {
+        showToast('Unsupported file format. Please choose a video or image.');
+        return;
+      }
+
+      pausePlayback();
+      const url = URL.createObjectURL(file);
+
+      if (isImage) {
+        const img = new Image();
+        img.onload = () => {
+          const mediaItem = {
+            type: 'image',
+            element: img,
+            name: file.name,
+            width: img.naturalWidth || 1280,
+            height: img.naturalHeight || 720,
+            duration: 0,
+            url
+          };
+          assignLoadedMedia(targetSlot, mediaItem);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          showToast('Could not decode image file.');
+        };
+        img.src = url;
+      } else {
+        const vid = document.createElement('video');
+        vid.preload = 'auto';
+        vid.playsInline = true;
+        vid.muted = state.isMuted;
+        vid.crossOrigin = 'anonymous';
+        vid.src = url;
+
+        vid.onloadedmetadata = () => {
+          const dur = isFinite(vid.duration) && vid.duration > 0 ? vid.duration : 10;
+          vid.currentTime = 0;
+          const mediaItem = {
+            type: 'video',
+            element: vid,
+            name: file.name,
+            width: vid.videoWidth || 1280,
+            height: vid.videoHeight || 720,
+            duration: dur,
+            url,
+            audioSourceNode: null
+          };
+          assignLoadedMedia(targetSlot, mediaItem);
+        };
+        vid.onseeked = () => {
+          if (!state.isPlaying && !state.isExporting) requestRender();
+        };
+        vid.onerror = () => {
+          URL.revokeObjectURL(url);
+          showToast('Could not load video. Ensure codec is supported by your browser.');
+        };
+      }
+    }
+
+    function assignLoadedMedia(targetSlot, mediaItem) {
+      if (targetSlot === 'single') {
+        disposeMediaObject(state.singleMedia);
+        state.singleMedia = mediaItem;
+        resetCrop(false);
+        document.getElementById('singleFileInfo').textContent =
+          `${mediaItem.name} • ${mediaItem.width}×${mediaItem.height}` +
+          (mediaItem.type === 'video' ? ` • ${formatTime(mediaItem.duration)}` : ' • Image');
+      } else if (targetSlot === 'A') {
+        disposeMediaObject(state.compareA);
+        state.compareA = mediaItem;
+        const desc = `${mediaItem.name} (${mediaItem.width}×${mediaItem.height})`;
+        document.getElementById('infoSlotA').textContent = desc;
+        document.getElementById('emptyCompareAStatus').textContent = `Loaded: ${mediaItem.name}`;
+      } else if (targetSlot === 'B') {
+        disposeMediaObject(state.compareB);
+        state.compareB = mediaItem;
+        const desc = `${mediaItem.name} (${mediaItem.width}×${mediaItem.height})`;
+        document.getElementById('infoSlotB').textContent = desc;
+        document.getElementById('emptyCompareBStatus').textContent = `Loaded: ${mediaItem.name}`;
+      }
+
+      recalculateTimelineBounds(true);
+      refreshWorkspaceVisibility();
+      requestRender();
+      showToast(`Loaded ${mediaItem.name}`);
+    }
+
+    function swapCompareInputs() {
+      const temp = state.compareA;
+      state.compareA = state.compareB;
+      state.compareB = temp;
+
+      document.getElementById('infoSlotA').textContent = state.compareA
+        ? `${state.compareA.name} (${state.compareA.width}×${state.compareA.height})`
+        : 'Not loaded';
+      document.getElementById('infoSlotB').textContent = state.compareB
+        ? `${state.compareB.name} (${state.compareB.width}×${state.compareB.height})`
+        : 'Not loaded';
+
+      requestRender();
+    }
+
+    /* =========================================================================
+       DEMO SAMPLE GENERATOR (Allows instant 1-click testing on laptop)
+       ========================================================================= */
+    function createSyntheticImageItem(title, c1, c2) {
+      const off = document.createElement('canvas');
+      off.width = 1280;
+      off.height = 720;
+      const octx = off.getContext('2d');
+      const grad = octx.createLinearGradient(0, 0, 1280, 720);
+      grad.addColorStop(0, c1);
+      grad.addColorStop(1, c2);
+      octx.fillStyle = grad;
+      octx.fillRect(0, 0, 1280, 720);
+
+      // Decorative grid & circles
+      octx.strokeStyle = 'rgba(255,255,255,0.12)';
+      octx.lineWidth = 2;
+      for (let x = 80; x < 1280; x += 80) {
+        octx.beginPath(); octx.moveTo(x, 0); octx.lineTo(x, 720); octx.stroke();
+      }
+      for (let y = 80; y < 720; y += 80) {
+        octx.beginPath(); octx.moveTo(0, y); octx.lineTo(1280, y); octx.stroke();
+      }
+
+      octx.fillStyle = 'rgba(255,255,255,0.92)';
+      octx.font = 'bold 58px Inter, sans-serif';
+      octx.textAlign = 'center';
+      octx.fillText(title, 640, 345);
+      octx.font = '500 24px Inter, sans-serif';
+      octx.fillStyle = 'rgba(255,255,255,0.75)';
+      octx.fillText('1280 × 720 Sample Frame — Try Cropping, Adding Text & Exporting', 640, 400);
+
+      const img = new Image();
+      img.src = off.toDataURL('image/png');
+      return {
+        type: 'image',
+        element: img,
+        name: title.replace(/\s+/g, '_') + '.png',
+        width: 1280,
+        height: 720,
+        duration: 0,
+        url: ''
+      };
+    }
+
+    function loadDemoSample() {
+      if (state.mode === 'single') {
+        const item = createSyntheticImageItem('StudioLite Sample Media', '#1d4ed8', '#0f766e');
+        item.element.onload = () => {
+          assignLoadedMedia('single', item);
+          if (state.textLayersSingle.length === 0) {
+            addTextLayer('Edited on StudioLite');
+          }
+        };
+      } else {
+        const itemA = createSyntheticImageItem('Version A — Original', '#1e3a8a', '#312e81');
+        const itemB = createSyntheticImageItem('Version B — Color Graded', '#065f46', '#0f766e');
+        itemA.element.onload = () => assignLoadedMedia('A', itemA);
+        itemB.element.onload = () => {
+          assignLoadedMedia('B', itemB);
+          if (state.textLayersCompare.length === 0) addQuickBeforeAfterLabels();
+        };
+      }
+    }
+
+    /* =========================================================================
+       WORKSPACE VISIBILITY & METADATA REFRESH
+       ========================================================================= */
+    function refreshWorkspaceVisibility() {
+      const hasMedia = hasLoadedMedia();
+      const emptySingle = document.getElementById('emptyStateSingle');
+      const emptyCompare = document.getElementById('emptyStateCompare');
+      const stageWrap = document.getElementById('canvasStageWrap');
+      const btnExport = document.getElementById('btnExport');
+      const btnSidebarExport = document.getElementById('btnSidebarExport');
+
+      if (!hasMedia) {
+        stageWrap.classList.add('hidden');
+        if (state.mode === 'single') {
+          emptySingle.classList.remove('hidden');
+          emptyCompare.classList.add('hidden');
+        } else {
+          emptySingle.classList.add('hidden');
+          emptyCompare.classList.remove('hidden');
+        }
+        btnExport.disabled = true;
+        btnSidebarExport.disabled = true;
+        document.getElementById('canvasResolutionBadge').textContent = 'No Media';
+        document.getElementById('lblDetectedFormat').textContent = '—';
+        document.getElementById('lblExportDimensions').textContent = '—';
+        document.getElementById('interactionHint').textContent = 'Drop a video or image to begin editing';
+      } else {
+        emptySingle.classList.add('hidden');
+        emptyCompare.classList.add('hidden');
+        stageWrap.classList.remove('hidden');
+        btnExport.disabled = false;
+        btnSidebarExport.disabled = false;
+
+        const vids = getActiveVideos();
+        const isVideoExport = vids.length > 0;
+        const outDim = getOutputDimensions();
+
+        document.getElementById('canvasResolutionBadge').textContent = `${outDim.width} × ${outDim.height}`;
+        document.getElementById('lblExportDimensions').textContent = `${outDim.width} × ${outDim.height} px`;
+
+        if (isVideoExport) {
+          const mimeInfo = getBestSupportedVideoMime();
+          document.getElementById('lblDetectedFormat').textContent = mimeInfo.label;
+          document.getElementById('exportBtnLabel').textContent = `Export ${mimeInfo.ext.toUpperCase()}`;
+          document.getElementById('videoExportSettingsWrap').classList.remove('hidden');
+        } else {
+          document.getElementById('lblDetectedFormat').textContent = 'PNG Image (Lossless)';
+          document.getElementById('exportBtnLabel').textContent = 'Export PNG';
+          document.getElementById('videoExportSettingsWrap').classList.add('hidden');
+        }
+
+        document.getElementById('interactionHint').textContent =
+          state.mode === 'single'
+            ? 'Drag crop handles or text directly on canvas'
+            : 'Compare View — Drag text labels anywhere on canvas';
+      }
+    }
+
+    /* =========================================================================
+       TIMELINE & VIDEO PLAYBACK ENGINE
+       ========================================================================= */
+    function recalculateTimelineBounds(resetTrim = false) {
+      const vids = getActiveVideos();
+      const transportBar = document.getElementById('videoTransportBar');
+      const noVideoNotice = document.getElementById('noVideoTrimNotice');
+      const trimInputsWrap = document.getElementById('videoTrimInputsWrap');
+
+      if (vids.length === 0) {
+        transportBar.classList.add('hidden');
+        noVideoNotice.classList.remove('hidden');
+        trimInputsWrap.classList.add('hidden');
+        state.maxDuration = 0;
+        state.currentTime = 0;
+        return;
+      }
+
+      transportBar.classList.remove('hidden');
+      noVideoNotice.classList.add('hidden');
+      trimInputsWrap.classList.remove('hidden');
+
+      // In compare mode with 2 videos, use the longest duration so nothing gets cut involuntarily
+      const maxDur = Math.max(...vids.map(v => v.duration || 0.1));
+      state.maxDuration = maxDur;
+
+      if (resetTrim || state.trimEnd <= 0 || state.trimEnd > maxDur) {
+        state.trimStart = 0;
+        state.trimEnd = maxDur;
+      }
+      if (state.trimStart >= state.trimEnd) {
+        state.trimStart = 0;
+      }
+
+      const seekSlider = document.getElementById('seekSlider');
+      const rStart = document.getElementById('trimRangeStart');
+      const rEnd = document.getElementById('trimRangeEnd');
+
+      seekSlider.max = maxDur;
+      rStart.max = maxDur;
+      rEnd.max = maxDur;
+
+      rStart.value = state.trimStart;
+      rEnd.value = state.trimEnd;
+
+      state.currentTime = Math.min(Math.max(state.currentTime, state.trimStart), state.trimEnd);
+      seekAllVideos(state.currentTime);
+      syncTrimUI();
+    }
+
+    function syncTrimUI() {
+      const maxDur = state.maxDuration || 1;
+      const leftPct = (state.trimStart / maxDur) * 100;
+      const rightPct = 100 - (state.trimEnd / maxDur) * 100;
+
+      const bar = document.getElementById('trimHighlightBar');
+      bar.style.left = `${Math.max(0, leftPct)}%`;
+      bar.style.right = `${Math.max(0, rightPct)}%`;
+
+      document.getElementById('trimRangeStart').value = state.trimStart;
+      document.getElementById('trimRangeEnd').value = state.trimEnd;
+      document.getElementById('inpTrimStartText').value = formatTime(state.trimStart);
+      document.getElementById('inpTrimEndText').value = formatTime(state.trimEnd);
+
+      const clipDur = Math.max(0, state.trimEnd - state.trimStart);
+      document.getElementById('lblTrimDurationBadge').textContent = `Clip: ${clipDur.toFixed(2)}s`;
+      document.getElementById('lblInspectorClipLen').textContent = `${clipDur.toFixed(2)}s (${formatTime(clipDur)})`;
+      document.getElementById('lblTotalDuration').textContent = formatTime(state.maxDuration);
+      document.getElementById('lblCurrentTime').textContent = formatTime(state.currentTime);
+      document.getElementById('seekSlider').value = state.currentTime;
+    }
+
+    function seekAllVideos(timeSec) {
+      const clamped = Math.max(0, Math.min(timeSec, state.maxDuration));
+      state.currentTime = clamped;
+      const vids = getActiveVideos();
+      vids.forEach(v => {
+        const targetT = Math.min(clamped, v.duration || clamped);
+        if (Math.abs(v.element.currentTime - targetT) > 0.02) {
+          v.element.currentTime = targetT;
+        }
+      });
+      document.getElementById('lblCurrentTime').textContent = formatTime(state.currentTime);
+      document.getElementById('seekSlider').value = state.currentTime;
+      requestRender();
+    }
+
+    function handleSeekSlider(val) {
+      pausePlayback();
+      seekAllVideos( parseFloat(val) || 0 );
+    }
+
+    function handleDualTrimSlider(which, val) {
+      const num = parseFloat(val) || 0;
+      const minGap = 0.1;
+      if (which === 'start') {
+        state.trimStart = Math.min(num, state.trimEnd - minGap);
+        state.trimStart = Math.max(0, state.trimStart);
+        seekAllVideos(state.trimStart);
+      } else {
+        state.trimEnd = Math.max(num, state.trimStart + minGap);
+        state.trimEnd = Math.min(state.maxDuration, state.trimEnd);
+        seekAllVideos(state.trimEnd);
+      }
+      syncTrimUI();
+    }
+
+    function handleTimestampInput(which, textVal) {
+      const parsed = parseTimestamp(textVal);
+      const minGap = 0.1;
+      if (which === 'start') {
+        state.trimStart = Math.max(0, Math.min(parsed, state.trimEnd - minGap));
+        seekAllVideos(state.trimStart);
+      } else {
+        state.trimEnd = Math.min(state.maxDuration, Math.max(parsed, state.trimStart + minGap));
+        seekAllVideos(state.trimEnd);
+      }
+      syncTrimUI();
+    }
+
+    function setTrimToCurrentPlayhead(which) {
+      const minGap = 0.1;
+      if (which === 'start') {
+        if (state.currentTime < state.trimEnd - minGap) {
+          state.trimStart = state.currentTime;
+        } else {
+          showToast('Start time must be before End time.');
+        }
+      } else {
+        if (state.currentTime > state.trimStart + minGap) {
+          state.trimEnd = state.currentTime;
+        } else {
+          showToast('End time must be after Start time.');
+        }
+      }
+      syncTrimUI();
+    }
+
+    function resetTrimBounds() {
+      state.trimStart = 0;
+      state.trimEnd = state.maxDuration;
+      seekAllVideos(0);
+      syncTrimUI();
+    }
+
+    function seekToTrimStart() {
+      seekAllVideos(state.trimStart);
+    }
+
+    function togglePlayPause() {
+      if (state.isExporting) return;
+      const vids = getActiveVideos();
+      if (!vids.length) return;
+
+      if (state.isPlaying) {
+        pausePlayback();
+      } else {
+        startPlayback();
+      }
+    }
+
+    function startPlayback() {
+      const vids = getActiveVideos();
+      if (!vids.length) return;
+
+      if (state.currentTime >= state.trimEnd - 0.04 || state.currentTime < state.trimStart) {
+        seekAllVideos(state.trimStart);
+      }
+
+      state.isPlaying = true;
+      updatePlayPauseButtonIcon();
+      vids.forEach(v => {
+        v.element.muted = state.isMuted;
+        if (v.element.currentTime < (v.duration || Infinity)) {
+          v.element.play().catch(() => {});
+        }
+      });
+      requestAnimationFrame(playbackTick);
+    }
+
+    function pausePlayback() {
+      state.isPlaying = false;
+      updatePlayPauseButtonIcon();
+      const vids = getActiveVideos();
+      vids.forEach(v => v.element.pause());
+      requestRender();
+    }
+
+    function updatePlayPauseButtonIcon() {
+      const btn = document.getElementById('btnPlayPause');
+      btn.innerHTML = state.isPlaying
+        ? '<i data-lucide="pause" class="w-4 h-4 fill-current"></i>'
+        : '<i data-lucide="play" class="w-4 h-4 fill-current"></i>';
+      lucide.createIcons();
+    }
+
+    function toggleLoopPlayback() {
+      state.loopPlayback = !state.loopPlayback;
+      const btn = document.getElementById('btnLoop');
+      if (state.loopPlayback) {
+        btn.className = 'px-2.5 py-1.5 rounded-lg bg-blue-500/20 border border-blue-500/40 text-blue-300 text-xs font-medium flex items-center gap-1 transition';
+      } else {
+        btn.className = 'px-2.5 py-1.5 rounded-lg bg-surface border border-borderDark text-slate-400 text-xs font-medium flex items-center gap-1 transition';
+      }
+    }
+
+    function toggleMute() {
+      state.isMuted = !state.isMuted;
+      const vids = getActiveVideos();
+      vids.forEach(v => { v.element.muted = state.isMuted; });
+      const btn = document.getElementById('btnMute');
+      btn.innerHTML = state.isMuted
+        ? '<i data-lucide="volume-x" class="w-4 h-4 text-red-400"></i>'
+        : '<i data-lucide="volume-2" class="w-4 h-4"></i>';
+      lucide.createIcons();
+    }
+
+    function playbackTick() {
+      if (!state.isPlaying || state.isExporting) return;
+
+      const vids = getActiveVideos();
+      if (!vids.length) {
+        pausePlayback();
+        return;
+      }
+
+      // Track time using the longest active video as master clock
+      let masterVid = vids[0];
+      for (const v of vids) {
+        if ((v.duration || 0) > (masterVid.duration || 0)) masterVid = v;
+      }
+
+      state.currentTime = masterVid.element.currentTime;
+
+      if (state.currentTime >= state.trimEnd) {
+        if (state.loopPlayback) {
+          seekAllVideos(state.trimStart);
+          vids.forEach(v => v.element.play().catch(() => {}));
+        } else {
+          seekAllVideos(state.trimEnd);
+          pausePlayback();
+          return;
+        }
+      }
+
+      document.getElementById('lblCurrentTime').textContent = formatTime(state.currentTime);
+      document.getElementById('seekSlider').value = state.currentTime;
+      renderCanvasFrame(false);
+
+      requestAnimationFrame(playbackTick);
+    }
+
+    /* =========================================================================
+       SINGLE MODE CROP LOGIC
+       ========================================================================= */
+    function resetCrop(render = true) {
+      state.crop.x = 0;
+      state.crop.y = 0;
+      state.crop.w = 1;
+      state.crop.h = 1;
+      setCropAspectPresetUI('free');
+      syncCropSlidersUI();
+      refreshWorkspaceVisibility();
+      if (render) requestRender();
+    }
+
+    function setCropAspectPresetUI(preset) {
+      state.crop.aspectPreset = preset;
+      document.querySelectorAll('.crop-preset-btn').forEach(btn => {
+        if (btn.id === 'preset_' + preset) {
+          btn.className = 'crop-preset-btn py-1.5 rounded-lg text-xs font-medium bg-accent text-white border border-blue-400/40';
+        } else {
+          btn.className = 'crop-preset-btn py-1.5 rounded-lg text-xs font-medium bg-[#12151e] hover:bg-slate-800 text-slate-300 border border-borderDark';
+        }
+      });
+    }
+
+    function setCropAspectPreset(preset) {
+      setCropAspectPresetUI(preset);
+      if (!state.singleMedia || preset === 'free') {
+        requestRender();
+        return;
+      }
+
+      const [rw, rh] = preset.split(':').map(Number);
+      const targetRatio = rw / rh; // desired pixel width / height
+      const srcW = state.singleMedia.width;
+      const srcH = state.singleMedia.height;
+
+      // Maximize centered crop rectangle matching targetRatio inside srcW x srcH
+      let cropPxW = srcW;
+      let cropPxH = cropPxW / targetRatio;
+      if (cropPxH > srcH) {
+        cropPxH = srcH;
+        cropPxW = cropPxH * targetRatio;
+      }
+
+      state.crop.w = cropPxW / srcW;
+      state.crop.h = cropPxH / srcH;
+      state.crop.x = (1 - state.crop.w) / 2;
+      state.crop.y = (1 - state.crop.h) / 2;
+
+      syncCropSlidersUI();
+      refreshWorkspaceVisibility();
+      requestRender();
+    }
+
+    function updateCropFromSliders(prop, pctVal) {
+      const v = (parseFloat(pctVal) || 0) / 100;
+      setCropAspectPresetUI('free');
+
+      if (prop === 'x') {
+        state.crop.x = Math.max(0, Math.min(v, 1 - state.crop.w));
+      } else if (prop === 'y') {
+        state.crop.y = Math.max(0, Math.min(v, 1 - state.crop.h));
+      } else if (prop === 'w') {
+        state.crop.w = Math.max(0.05, Math.min(v, 1 - state.crop.x));
+      } else if (prop === 'h') {
+        state.crop.h = Math.max(0.05, Math.min(v, 1 - state.crop.y));
+      }
+
+      syncCropSlidersUI();
+      refreshWorkspaceVisibility();
+      requestRender();
+    }
+
+    function syncCropSlidersUI() {
+      const xPct = Math.round(state.crop.x * 1000) / 10;
+      const yPct = Math.round(state.crop.y * 1000) / 10;
+      const wPct = Math.round(state.crop.w * 1000) / 10;
+      const hPct = Math.round(state.crop.h * 1000) / 10;
+
+      document.getElementById('lblCropX').textContent = `${xPct}%`;
+      document.getElementById('lblCropY').textContent = `${yPct}%`;
+      document.getElementById('lblCropW').textContent = `${wPct}%`;
+      document.getElementById('lblCropH').textContent = `${hPct}%`;
+
+      document.getElementById('sliderCropX').value = xPct;
+      document.getElementById('sliderCropY').value = yPct;
+      document.getElementById('sliderCropW').value = wPct;
+      document.getElementById('sliderCropH').value = hPct;
+    }
+
+    function toggleCroppedPreviewMode(checked) {
+      state.crop.previewCroppedOnly = checked;
+      requestRender();
+    }
+
+    /* =========================================================================
+       COMPARE MODE SETTINGS
+       ========================================================================= */
+    function setCompareLayout(layout) {
+      state.compare.layout = layout;
+      const btnSide = document.getElementById('btnLayoutSide');
+      const btnStack = document.getElementById('btnLayoutStack');
+
+      if (layout === 'side') {
+        btnSide.className = 'p-2.5 rounded-xl border border-blue-500 bg-blue-500/15 text-white text-xs font-semibold flex items-center justify-center gap-2 transition';
+        btnStack.className = 'p-2.5 rounded-xl border border-borderDark bg-[#12151e] hover:bg-slate-800 text-slate-300 text-xs font-semibold flex items-center justify-center gap-2 transition';
+        document.getElementById('lblSlotATitle').textContent = 'Left Media';
+        document.getElementById('lblSlotBTitle').textContent = 'Right Media';
+      } else {
+        btnStack.className = 'p-2.5 rounded-xl border border-blue-500 bg-blue-500/15 text-white text-xs font-semibold flex items-center justify-center gap-2 transition';
+        btnSide.className = 'p-2.5 rounded-xl border border-borderDark bg-[#12151e] hover:bg-slate-800 text-slate-300 text-xs font-semibold flex items-center justify-center gap-2 transition';
+        document.getElementById('lblSlotATitle').textContent = 'Top Media';
+        document.getElementById('lblSlotBTitle').textContent = 'Bottom Media';
+      }
+
+      refreshWorkspaceVisibility();
+      requestRender();
+    }
+
+    function setCompareFit(fit) {
+      state.compare.fit = fit;
+      const btnContain = document.getElementById('btnFitContain');
+      const btnCover = document.getElementById('btnFitCover');
+      if (fit === 'contain') {
+        btnContain.className = 'py-1.5 px-3 rounded-lg border border-blue-500 bg-blue-500/15 text-white text-xs font-medium transition';
+        btnCover.className = 'py-1.5 px-3 rounded-lg border border-borderDark bg-[#12151e] text-slate-300 text-xs font-medium transition';
+      } else {
+        btnCover.className = 'py-1.5 px-3 rounded-lg border border-blue-500 bg-blue-500/15 text-white text-xs font-medium transition';
+        btnContain.className = 'py-1.5 px-3 rounded-lg border border-borderDark bg-[#12151e] text-slate-300 text-xs font-medium transition';
+      }
+      requestRender();
+    }
+
+    function updateCompareResolution(val) {
+      state.compare.resolutionPreset = val;
+      refreshWorkspaceVisibility();
+      requestRender();
+    }
+
+    function addQuickBeforeAfterLabels() {
+      const isSide = state.compare.layout === 'side';
+      addTextLayer('Media A', isSide ? 25 : 50, isSide ? 90 : 45);
+      addTextLayer('Media B', isSide ? 75 : 50, isSide ? 90 : 93);
+      switchInspectorTab('text');
+    }
+
+    /* =========================================================================
+       TEXT OVERLAY ENGINE
+       ========================================================================= */
+    function addTextLayer(defaultText = 'Sample Text', xPct = 50, yPct = 85) {
+      const layers = getActiveTextLayers();
+      const id = 'txt_' + Date.now() + '_' + Math.floor(Math.random() * 9999);
+      const newLayer = {
+        id,
+        text: defaultText,
+        xPercent: xPct,
+        yPercent: yPct,
+        fontSize: 48,
+        fontFamily: 'Inter, sans-serif',
+        color: '#ffffff',
+        bgColor: '#000000',
+        hasBgBox: true,
+        hasStroke: false
+      };
+      layers.push(newLayer);
+      state.selectedTextId = id;
+      refreshTextLayersUI();
+      requestRender();
+    }
+
+    function selectTextLayer(id) {
+      state.selectedTextId = id;
+      refreshTextLayersUI();
+      requestRender();
+    }
+
+    function deleteSelectedTextLayer() {
+      const layers = getActiveTextLayers();
+      const idx = layers.findIndex(l => l.id === state.selectedTextId);
+      if (idx !== -1) {
+        layers.splice(idx, 1);
+        state.selectedTextId = layers.length ? layers[layers.length - 1].id : null;
+        refreshTextLayersUI();
+        requestRender();
+      }
+    }
+
+    function updateSelectedTextProp(prop, value) {
+      const layers = getActiveTextLayers();
+      const layer = layers.find(l => l.id === state.selectedTextId);
+      if (!layer) return;
+      layer[prop] = value;
+      refreshTextLayersUI(false);
+      requestRender();
+    }
+
+    function refreshTextLayersUI(rebuildList = true) {
+      const layers = getActiveTextLayers();
+      document.getElementById('textCountBadge').textContent = String(layers.length);
+
+      if (rebuildList) {
+        const listEl = document.getElementById('textLayersList');
+        if (layers.length === 0) {
+          listEl.innerHTML = `
+            <div class="text-xs text-slate-400 bg-[#12151e] p-3.5 rounded-xl border border-borderDark text-center">
+              No text overlays yet. Click <strong>Add Text</strong> above to place a title or caption.
+            </div>`;
+        } else {
+          listEl.innerHTML = layers.map((l, idx) => {
+            const active = l.id === state.selectedTextId;
+            const safeLabel = (l.text || 'Empty Text').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            return `
+              <div onclick="selectTextLayer('${l.id}')"
+                   class="cursor-pointer px-3 py-2 rounded-xl border text-xs flex items-center justify-between transition ${
+                     active
+                       ? 'bg-blue-500/15 border-blue-500 text-white font-medium'
+                       : 'bg-[#12151e] border-borderDark text-slate-300 hover:bg-slate-800'
+                   }">
+                <div class="flex items-center gap-2 truncate">
+                  <span class="w-5 h-5 rounded bg-surface text-[10px] font-mono flex items-center justify-center text-slate-400">${idx + 1}</span>
+                  <span class="truncate">${safeLabel}</span>
+                </div>
+                <span class="w-3.5 h-3.5 rounded-full border border-white/30 shrink-0" style="background:${l.color}"></span>
+              </div>`;
+          }).join('');
+        }
+      }
+
+      const editorCard = document.getElementById('textLayerEditorCard');
+      const selected = layers.find(l => l.id === state.selectedTextId);
+      if (!selected) {
+        editorCard.classList.add('hidden');
+        return;
+      }
+
+      editorCard.classList.remove('hidden');
+      const inpContent = document.getElementById('inpTextContent');
+      if (document.activeElement !== inpContent) {
+        inpContent.value = selected.text;
+      }
+      document.getElementById('inpTextSize').value = selected.fontSize;
+      document.getElementById('lblTextSize').textContent = `${selected.fontSize}px`;
+      document.getElementById('selTextFont').value = selected.fontFamily;
+      document.getElementById('inpTextColor').value = selected.color;
+      document.getElementById('lblTextColorHex').textContent = selected.color.toUpperCase();
+      document.getElementById('inpTextBgColor').value = selected.bgColor;
+      document.getElementById('lblTextBgHex').textContent = selected.bgColor.toUpperCase();
+      document.getElementById('chkTextBgBox').checked = selected.hasBgBox;
+      document.getElementById('chkTextStroke').checked = selected.hasStroke;
+      document.getElementById('inpTextX').value = selected.xPercent;
+      document.getElementById('lblTextX').textContent = `${Math.round(selected.xPercent)}%`;
+      document.getElementById('inpTextY').value = selected.yPercent;
+      document.getElementById('lblTextY').textContent = `${Math.round(selected.yPercent)}%`;
+    }
+
+    /* =========================================================================
+       CANVAS OUTPUT RESOLUTION & RENDERING PIPELINE
+       ========================================================================= */
+    function getOutputDimensions() {
+      if (state.mode === 'single') {
+        if (!state.singleMedia) return { width: 1280, height: 720 };
+        // Ensure even pixel dimensions for H.264 MP4 hardware encoders on Windows
+        const w = Math.max(2, Math.round((state.singleMedia.width * state.crop.w) / 2) * 2);
+        const h = Math.max(2, Math.round((state.singleMedia.height * state.crop.h) / 2) * 2);
+        return { width: w, height: h };
+      } else {
+        const preset = state.compare.resolutionPreset;
+        if (preset !== 'auto') {
+          const [pw, ph] = preset.split('x').map(Number);
+          return { width: pw, height: ph };
+        }
+        const aW = state.compareA ? state.compareA.width : 1280;
+        const aH = state.compareA ? state.compareA.height : 720;
+        const bW = state.compareB ? state.compareB.width : aW;
+        const bH = state.compareB ? state.compareB.height : aH;
+        if (state.compare.layout === 'side') {
+          return {
+            width: Math.round((aW + bW) / 2) * 2,
+            height: Math.round(Math.max(aH, bH) / 2) * 2
+          };
+        } else {
+          return {
+            width: Math.round(Math.max(aW, bW) / 2) * 2,
+            height: Math.round((aH + bH) / 2) * 2
+          };
+        }
+      }
+    }
+
+    let renderQueued = false;
+    function requestRender() {
+      if (renderQueued) return;
+      renderQueued = true;
+      requestAnimationFrame(() => {
+        renderQueued = false;
+        renderCanvasFrame(false);
+      });
+    }
+
+    /**
+     * Renders the current frame to `editorCanvas`.
+     * @param {boolean} isExportFrame - When true, hides interactive UI handles & uncropped dimmed regions.
+     */
+    function renderCanvasFrame(isExportFrame = false) {
+      if (!hasLoadedMedia()) return;
+
+      const showCropEditorOverlay =
+        state.mode === 'single' &&
+        !isExportFrame &&
+        !state.crop.previewCroppedOnly;
+
+      let canvasW, canvasH;
+      if (state.mode === 'single') {
+        const m = state.singleMedia;
+        if (showCropEditorOverlay) {
+          canvasW = m.width;
+          canvasH = m.height;
+        } else {
+          const out = getOutputDimensions();
+          canvasW = out.width;
+          canvasH = out.height;
+        }
+      } else {
+        const out = getOutputDimensions();
+        canvasW = out.width;
+        canvasH = out.height;
+      }
+
+      if (canvas.width !== canvasW || canvas.height !== canvasH) {
+        canvas.width = canvasW;
+        canvas.height = canvasH;
+      }
+
+      // Fit CSS dimensions responsively inside viewportContainer while preserving exact aspect ratio
+      if (!isExportFrame) {
+        fitCanvasCssToViewport(canvasW, canvasH);
+      }
+
+      // Clear background
+      ctx.fillStyle = '#07090e';
+      ctx.fillRect(0, 0, canvasW, canvasH);
+
+      if (state.mode === 'single') {
+        const m = state.singleMedia;
+        const sx = m.width * state.crop.x;
+        const sy = m.height * state.crop.y;
+        const sw = m.width * state.crop.w;
+        const sh = m.height * state.crop.h;
+
+        if (showCropEditorOverlay) {
+          // Draw full source frame
+          ctx.drawImage(m.element, 0, 0, canvasW, canvasH);
+
+          // Dim outside crop rectangle
+          ctx.fillStyle = 'rgba(6, 8, 14, 0.65)';
+          // Top strip
+          ctx.fillRect(0, 0, canvasW, sy);
+          // Bottom strip
+          ctx.fillRect(0, sy + sh, canvasW, canvasH - (sy + sh));
+          // Left strip
+          ctx.fillRect(0, sy, sx, sh);
+          // Right strip
+          ctx.fillRect(sx + sw, sy, canvasW - (sx + sw), sh);
+
+          // Render text overlays mapped inside the active crop region so WYSIWYG matches export!
+          drawTextOverlays(sx, sy, sw, sh, !isExportFrame);
+
+          // Draw Crop Border, Rule-of-Thirds Grid & 8 Resize Handles
+          drawCropHandlesOverlay(sx, sy, sw, sh);
+        } else {
+          // Draw cropped source filling output canvas
+          ctx.drawImage(m.element, sx, sy, sw, sh, 0, 0, canvasW, canvasH);
+          drawTextOverlays(0, 0, canvasW, canvasH, !isExportFrame);
+        }
+      } else {
+        // COMPARE MODE: Draw Media A and Media B in Side-by-Side or Top-Bottom split
+        const isSide = state.compare.layout === 'side';
+        const rectA = isSide
+          ? { x: 0, y: 0, w: canvasW / 2, h: canvasH }
+          : { x: 0, y: 0, w: canvasW, h: canvasH / 2 };
+        const rectB = isSide
+          ? { x: canvasW / 2, y: 0, w: canvasW / 2, h: canvasH }
+          : { x: 0, y: canvasH / 2, w: canvasW, h: canvasH / 2 };
+
+        drawMediaInSplitRect(state.compareA, rectA, 'A');
+        drawMediaInSplitRect(state.compareB, rectB, 'B');
+
+        // Optional crisp divider line
+        if (state.compare.showDivider) {
+          ctx.save();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = Math.max(2, Math.round(Math.min(canvasW, canvasH) * 0.003));
+          ctx.beginPath();
+          if (isSide) {
+            ctx.moveTo(canvasW / 2, 0);
+            ctx.lineTo(canvasW / 2, canvasH);
+          } else {
+            ctx.moveTo(0, canvasH / 2);
+            ctx.lineTo(canvasW, canvasH / 2);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        drawTextOverlays(0, 0, canvasW, canvasH, !isExportFrame);
+      }
+    }
+
+    function fitCanvasCssToViewport(cW, cH) {
+      const container = document.getElementById('viewportContainer');
+      const availW = Math.max(200, container.clientWidth - 32);
+      const availH = Math.max(180, container.clientHeight - 32);
+      const scale = Math.min(availW / cW, availH / cH);
+      canvas.style.width = `${Math.floor(cW * scale)}px`;
+      canvas.style.height = `${Math.floor(cH * scale)}px`;
+    }
+
+    window.addEventListener('resize', () => requestRender());
+
+    function drawMediaInSplitRect(mediaObj, rect, slotLabel) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(rect.x, rect.y, rect.w, rect.h);
+      ctx.clip();
+
+      if (!mediaObj) {
+        ctx.fillStyle = '#111520';
+        ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+        ctx.fillStyle = '#475569';
+        ctx.font = `600 ${Math.round(Math.min(rect.w, rect.h) * 0.06)}px Inter, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`Slot ${slotLabel} Empty`, rect.x + rect.w / 2, rect.y + rect.h / 2);
+        ctx.restore();
+        return;
+      }
+
+      const mW = mediaObj.width;
+      const mH = mediaObj.height;
+      const scale = state.compare.fit === 'cover'
+        ? Math.max(rect.w / mW, rect.h / mH)
+        : Math.min(rect.w / mW, rect.h / mH);
+
+      const drawW = mW * scale;
+      const drawH = mH * scale;
+      const dx = rect.x + (rect.w - drawW) / 2;
+      const dy = rect.y + (rect.h - drawH) / 2;
+
+      ctx.drawImage(mediaObj.element, dx, dy, drawW, drawH);
+      ctx.restore();
+    }
+
+    // Store bounding boxes of rendered text overlays for click/drag hit-testing
+    let renderedTextHitBoxes = [];
+
+    function drawTextOverlays(regionX, regionY, regionW, regionH, showSelectionOutline) {
+      const layers = getActiveTextLayers();
+      renderedTextHitBoxes = [];
+      if (!layers.length) return;
+
+      // Scale font sizes proportionally relative to a 1080p reference height so text looks crisp at 720p, 1080p, or 4K
+      const scaleFactor = Math.max(0.35, regionH / 1080);
+
+      layers.forEach(layer => {
+        if (!layer.text) return;
+        ctx.save();
+
+        const pxSize = Math.round(layer.fontSize * scaleFactor);
+        ctx.font = `700 ${pxSize}px ${layer.fontFamily}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        const lines = layer.text.split('\n');
+        const lineHeight = pxSize * 1.24;
+        let maxLineW = 40;
+        lines.forEach(line => {
+          const m = ctx.measureText(line);
+          if (m.width > maxLineW) maxLineW = m.width;
+        });
+
+        const totalTextH = lines.length * lineHeight;
+        const centerX = regionX + (layer.xPercent / 100) * regionW;
+        const centerY = regionY + (layer.yPercent / 100) * regionH;
+
+        const padX = pxSize * 0.48;
+        const padY = pxSize * 0.28;
+        const boxX = centerX - maxLineW / 2 - padX;
+        const boxY = centerY - totalTextH / 2 - padY;
+        const boxW = maxLineW + padX * 2;
+        const boxH = totalTextH + padY * 2;
+
+        // Background rounded pill box
+        if (layer.hasBgBox) {
+          ctx.fillStyle = hexToRgba(layer.bgColor, 0.78);
+          drawRoundedRect(ctx, boxX, boxY, boxW, boxH, Math.min(16 * scaleFactor, boxH / 2));
+          ctx.fill();
+        }
+
+        // Draw each text line
+        lines.forEach((line, idx) => {
+          const ly = centerY - ((lines.length - 1) * lineHeight) / 2 + idx * lineHeight;
+          if (layer.hasStroke) {
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = Math.max(2, pxSize * 0.14);
+            ctx.strokeStyle = layer.bgColor;
+            ctx.strokeText(line, centerX, ly);
+          }
+          ctx.fillStyle = layer.color;
+          ctx.fillText(line, centerX, ly);
+        });
+
+        // Selection dashed border in editor preview
+        if (showSelectionOutline && layer.id === state.selectedTextId) {
+          ctx.strokeStyle = '#60a5fa';
+          ctx.lineWidth = Math.max(2, 2.5 * scaleFactor);
+          ctx.setLineDash([6 * scaleFactor, 4 * scaleFactor]);
+          ctx.strokeRect(boxX - 4, boxY - 4, boxW + 8, boxH + 8);
+        }
+
+        renderedTextHitBoxes.push({
+          id: layer.id,
+          x: boxX,
+          y: boxY,
+          w: boxW,
+          h: boxH,
+          regionW,
+          regionH
+        });
+
+        ctx.restore();
+      });
+    }
+
+    function drawRoundedRect(context, x, y, w, h, r) {
+      context.beginPath();
+      context.moveTo(x + r, y);
+      context.arcTo(x + w, y, x + w, y + h, r);
+      context.arcTo(x + w, y + h, x, y + h, r);
+      context.arcTo(x, y + h, x, y, r);
+      context.arcTo(x, y, x + w, y, r);
+      context.closePath();
+    }
+
+    function hexToRgba(hex, alpha) {
+      const clean = hex.replace('#', '');
+      const bigint = parseInt(clean, 16);
+      const r = (bigint >> 16) & 255;
+      const g = (bigint >> 8) & 255;
+      const b = bigint & 255;
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    function drawCropHandlesOverlay(sx, sy, sw, sh) {
+      ctx.save();
+      const unit = Math.max(1.5, Math.min(canvas.width, canvas.height) / 500);
+
+      // Main crop frame
+      ctx.strokeStyle = '#3b82f6';
+      ctx.lineWidth = 2.5 * unit;
+      ctx.strokeRect(sx, sy, sw, sh);
+
+      // Rule of thirds subtle grid
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.lineWidth = 1 * unit;
+      ctx.beginPath();
+      ctx.moveTo(sx + sw / 3, sy); ctx.lineTo(sx + sw / 3, sy + sh);
+      ctx.moveTo(sx + (2 * sw) / 3, sy); ctx.lineTo(sx + (2 * sw) / 3, sy + sh);
+      ctx.moveTo(sx, sy + sh / 3); ctx.lineTo(sx + sw, sy + sh / 3);
+      ctx.moveTo(sx, sy + (2 * sh) / 3); ctx.lineTo(sx + sw, sy + (2 * sh) / 3);
+      ctx.stroke();
+
+      // 8 draggable handles
+      const handleSize = Math.max(12, 12 * unit);
+      const handles = getCropHandlePositions(sx, sy, sw, sh);
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#1d4ed8';
+      ctx.lineWidth = 2 * unit;
+
+      handles.forEach(h => {
+        ctx.fillRect(h.x - handleSize / 2, h.y - handleSize / 2, handleSize, handleSize);
+        ctx.strokeRect(h.x - handleSize / 2, h.y - handleSize / 2, handleSize, handleSize);
+      });
+
+      ctx.restore();
+    }
+
+    function getCropHandlePositions(sx, sy, sw, sh) {
+      return [
+        { name: 'crop-nw', x: sx, y: sy, cursor: 'nwse-resize' },
+        { name: 'crop-ne', x: sx + sw, y: sy, cursor: 'nesw-resize' },
+        { name: 'crop-sw', x: sx, y: sy + sh, cursor: 'nesw-resize' },
+        { name: 'crop-se', x: sx + sw, y: sy + sh, cursor: 'nwse-resize' },
+        { name: 'crop-n', x: sx + sw / 2, y: sy, cursor: 'ns-resize' },
+        { name: 'crop-s', x: sx + sw / 2, y: sy + sh, cursor: 'ns-resize' },
+        { name: 'crop-w', x: sx, y: sy + sh / 2, cursor: 'ew-resize' },
+        { name: 'crop-e', x: sx + sw, y: sy + sh / 2, cursor: 'ew-resize' }
+      ];
+    }
+
+    /* =========================================================================
+       INTERACTIVE CANVAS POINTER EVENTS (DRAG TEXT & CROP HANDLES)
+       ========================================================================= */
+    function clientToCanvasCoords(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / Math.max(1, rect.width);
+      const scaleY = canvas.height / Math.max(1, rect.height);
+      return {
+        x: (clientX - rect.left) * scaleX,
+        y: (clientY - rect.top) * scaleY,
+        scale: Math.max(scaleX, scaleY)
+      };
+    }
+
+    function hitTestCanvas(cx, cy, pointerScale) {
+      // 1. Check Text Overlays top-to-bottom first
+      for (let i = renderedTextHitBoxes.length - 1; i >= 0; i--) {
+        const b = renderedTextHitBoxes[i];
+        if (cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h) {
+          return { type: 'move-text', textId: b.id, hitBox: b, cursor: 'move' };
+        }
+      }
+
+      // 2. Check Crop Handles & Crop Box if in Single Mode & showing crop editor
+      if (state.mode === 'single' && state.singleMedia && !state.crop.previewCroppedOnly) {
+        const sx = canvas.width * state.crop.x;
+        const sy = canvas.height * state.crop.y;
+        const sw = canvas.width * state.crop.w;
+        const sh = canvas.height * state.crop.h;
+        const hitRadius = 16 * pointerScale;
+
+        const handles = getCropHandlePositions(sx, sy, sw, sh);
+        for (const h of handles) {
+          if (Math.abs(cx - h.x) <= hitRadius && Math.abs(cy - h.y) <= hitRadius) {
+            return { type: h.name, cursor: h.cursor };
+          }
+        }
+
+        if (cx >= sx && cx <= sx + sw && cy >= sy && cy <= sy + sh) {
+          return { type: 'crop-move', cursor: 'grab' };
+        }
+      }
+
+      return null;
+    }
+
+    canvas.addEventListener('pointerdown', e => {
+      if (state.isExporting || !hasLoadedMedia()) return;
+      const pt = clientToCanvasCoords(e.clientX, e.clientY);
+      const hit = hitTestCanvas(pt.x, pt.y, pt.scale);
+      if (!hit) return;
+
+      canvas.setPointerCapture(e.pointerId);
+      state.pointer.action = hit.type;
+      state.pointer.startX = pt.x;
+      state.pointer.startY = pt.y;
+
+      if (hit.type === 'move-text') {
+        state.selectedTextId = hit.textId;
+        const layer = getActiveTextLayers().find(l => l.id === hit.textId);
+        state.pointer.origTextPos = {
+          xPercent: layer.xPercent,
+          yPercent: layer.yPercent,
+          regionW: hit.hitBox.regionW,
+          regionH: hit.hitBox.regionH
+        };
+        refreshTextLayersUI();
+        if (state.inspectorTab !== 'text') switchInspectorTab('text');
+      } else {
+        state.pointer.origCrop = { ...state.crop };
+      }
+      requestRender();
+    });
+
+    canvas.addEventListener('pointermove', e => {
+      if (state.isExporting || !hasLoadedMedia()) return;
+      const pt = clientToCanvasCoords(e.clientX, e.clientY);
+
+      if (!state.pointer.action) {
+        const hover = hitTestCanvas(pt.x, pt.y, pt.scale);
+        canvas.style.cursor = hover ? hover.cursor : 'default';
+        return;
+      }
+
+      const dx = pt.x - state.pointer.startX;
+      const dy = pt.y - state.pointer.startY;
+
+      if (state.pointer.action === 'move-text') {
+        const layer = getActiveTextLayers().find(l => l.id === state.selectedTextId);
+        if (!layer) return;
+        const orig = state.pointer.origTextPos;
+        layer.xPercent = Math.max(2, Math.min(98, orig.xPercent + (dx / orig.regionW) * 100));
+        layer.yPercent = Math.max(4, Math.min(96, orig.yPercent + (dy / orig.regionH) * 100));
+        refreshTextLayersUI(false);
+        requestRender();
+        return;
+      }
+
+      // Handle Crop Box dragging / resizing
+      const cW = canvas.width;
+      const cH = canvas.height;
+      const ndx = dx / cW;
+      const ndy = dy / cH;
+      const orig = state.pointer.origCrop;
+      const minSize = 0.06;
+
+      if (state.pointer.action === 'crop-move') {
+        state.crop.x = Math.max(0, Math.min(1 - orig.w, orig.x + ndx));
+        state.crop.y = Math.max(0, Math.min(1 - orig.h, orig.y + ndy));
+      } else {
+        setCropAspectPresetUI('free');
+        let nx = orig.x;
+        let ny = orig.y;
+        let nw = orig.w;
+        let nh = orig.h;
+        const act = state.pointer.action;
+
+        if (act.includes('e')) {
+          nw = Math.max(minSize, Math.min(1 - orig.x, orig.w + ndx));
+        }
+        if (act.includes('s')) {
+          nh = Math.max(minSize, Math.min(1 - orig.y, orig.h + ndy));
+        }
+        if (act.includes('w')) {
+          const maxLeftDelta = orig.w - minSize;
+          const clampedDelta = Math.max(-orig.x, Math.min(maxLeftDelta, ndx));
+          nx = orig.x + clampedDelta;
+          nw = orig.w - clampedDelta;
+        }
+        if (act.includes('n')) {
+          const maxTopDelta = orig.h - minSize;
+          const clampedDelta = Math.max(-orig.y, Math.min(maxTopDelta, ndy));
+          ny = orig.y + clampedDelta;
+          nh = orig.h - clampedDelta;
+        }
+
+        state.crop.x = nx;
+        state.crop.y = ny;
+        state.crop.w = nw;
+        state.crop.h = nh;
+      }
+
+      syncCropSlidersUI();
+      refreshWorkspaceVisibility();
+      requestRender();
+    });
+
+    const endPointerDrag = () => {
+      state.pointer.action = null;
+    };
+    canvas.addEventListener('pointerup', endPointerDrag);
+    canvas.addEventListener('pointercancel', endPointerDrag);
+
+    // Spacebar keyboard shortcut for Play/Pause when not typing inside an input
+    window.addEventListener('keydown', e => {
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.code === 'Space') {
+        const vids = getActiveVideos();
+        if (vids.length > 0) {
+          e.preventDefault();
+          togglePlayPause();
+        }
+      }
+    });
+
+    /* =========================================================================
+       EXPORT ENGINE (HIGH-RES PNG FOR IMAGES • MP4 / WEBM FOR VIDEOS)
+       ========================================================================= */
+    async function startExport() {
+      if (state.isExporting || !hasLoadedMedia()) return;
+      pausePlayback();
+
+      const vids = getActiveVideos();
+      if (vids.length === 0) {
+        exportAsPngImage();
+      } else {
+        await exportAsTrimmedVideo(vids);
+      }
+    }
+
+    function exportAsPngImage() {
+      state.isExporting = true;
+      renderCanvasFrame(true);
+
+      canvas.toBlob(blob => {
+        state.isExporting = false;
+        renderCanvasFrame(false);
+        if (!blob) {
+          showToast('Export failed: unable to encode PNG.');
+          return;
+        }
+        const prefix = state.mode === 'compare' ? 'comparison' : 'edited_image';
+        triggerBlobDownload(blob, `${prefix}_${Date.now()}.png`);
+        showToast('High-resolution PNG exported!');
+      }, 'image/png');
+    }
+
+    async function exportAsTrimmedVideo(vids) {
+      if (typeof MediaRecorder === 'undefined') {
+        showToast('MediaRecorder is not supported in this browser.');
+        return;
+      }
+
+      state.isExporting = true;
+      state.exportCancelled = false;
+
+      // Configure quality preset
+      const qualityPreset = document.getElementById('selExportQuality').value;
+      const fps = qualityPreset === 'ultra' ? 60 : 30;
+      const videoBitsPerSecond =
+        qualityPreset === 'ultra' ? 18_000_000 :
+        qualityPreset === 'compact' ? 5_000_000 : 12_000_000;
+
+      // Show progress modal
+      const modal = document.getElementById('exportModal');
+      const bar = document.getElementById('exportProgressBar');
+      const pctLbl = document.getElementById('exportPercentLabel');
+      const subLbl = document.getElementById('exportModalSub');
+      bar.style.width = '0%';
+      pctLbl.textContent = '0%';
+
+      const mimeInfo = getBestSupportedVideoMime();
+      subLbl.textContent = `Encoding ${mimeInfo.label} (${formatTime(state.trimStart)} → ${formatTime(state.trimEnd)})`;
+      modal.classList.remove('hidden');
+
+      // Prepare clean export canvas frame at start timestamp
+      renderCanvasFrame(true);
+
+      // Seek all active videos to Trim Start and wait for frame decode
+      await Promise.all(vids.map(v => new Promise(resolve => {
+        const target = Math.min(state.trimStart, v.duration || state.trimStart);
+        if (Math.abs(v.element.currentTime - target) < 0.01) {
+          resolve();
+          return;
+        }
+        const onSeek = () => {
+          v.element.removeEventListener('seeked', onSeek);
+          resolve();
+        };
+        v.element.addEventListener('seeked', onSeek);
+        v.element.currentTime = target;
+      })));
+
+      renderCanvasFrame(true);
+
+      // Capture canvas video stream
+      const canvasStream = canvas.captureStream(fps);
+      const combinedTracks = [...canvasStream.getVideoTracks()];
+
+      // Route video audio tracks via Web Audio API if enabled
+      const includeAudio = document.getElementById('chkIncludeAudio').checked;
+      if (includeAudio) {
+        try {
+          if (!audioCtx) {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            audioCtx = new AudioContextClass();
+            audioDest = audioCtx.createMediaStreamDestination();
+          }
+          if (audioCtx.state === 'suspended') {
+            await audioCtx.resume();
+          }
+          vids.forEach(v => {
+            v.element.muted = false;
+            if (!v.audioSourceNode) {
+              // Connect both to destination (recorder) and speakers so audio flows through WebAudio graph
+              v.audioSourceNode = audioCtx.createMediaElementSource(v.element);
+              v.audioSourceNode.connect(audioDest);
+              v.audioSourceNode.connect(audioCtx.destination);
+            }
+          });
+          const audioTracks = audioDest.stream.getAudioTracks();
+          if (audioTracks.length > 0) {
+            combinedTracks.push(audioTracks[0]);
+          }
+        } catch (err) {
+          // Gracefully continue video-only if source has no audio track or WebAudio blocked
+          console.warn('Audio routing skipped:', err);
+        }
+      }
+
+      const finalStream = new MediaStream(combinedTracks);
+      const recorderOptions = { videoBitsPerSecond };
+      if (mimeInfo.mime) recorderOptions.mimeType = mimeInfo.mime;
+
+      const chunks = [];
+      let recorder;
+      try {
+        recorder = new MediaRecorder(finalStream, recorderOptions);
+      } catch (e) {
+        recorder = new MediaRecorder(finalStream);
+      }
+      state.activeRecorder = recorder;
+
+      recorder.ondataavailable = e => {
+        if (e.data && e.data.size > 0) chunks.push(e.data);
+      };
+
+      recorder.onstop = () => {
+        modal.classList.add('hidden');
+        state.isExporting = false;
+        state.activeRecorder = null;
+
+        // Restore mute preference
+        vids.forEach(v => {
+          v.element.pause();
+          v.element.muted = state.isMuted;
+        });
+
+        seekAllVideos(state.trimStart);
+        renderCanvasFrame(false);
+
+        if (state.exportCancelled) {
+          showToast('Export cancelled.');
+          return;
+        }
+
+        const blobType = recorder.mimeType || mimeInfo.mime || 'video/webm';
+        const ext = blobType.includes('mp4') ? 'mp4' : 'webm';
+        const finalBlob = new Blob(chunks, { type: blobType });
+        const prefix = state.mode === 'compare' ? 'comparison_video' : 'edited_video';
+        triggerBlobDownload(finalBlob, `${prefix}_${Date.now()}.${ext}`);
+        showToast(`Export complete! Downloaded .${ext.toUpperCase()} file.`);
+      };
+
+      // Begin recording & synchronized video playback
+      const clipDuration = Math.max(0.1, state.trimEnd - state.trimStart);
+      recorder.start(150);
+
+      const exportWallStart = performance.now();
+      vids.forEach(v => {
+        if (v.element.currentTime < (v.duration || Infinity)) {
+          v.element.play().catch(() => {});
+        }
+      });
+
+      function exportLoop() {
+        if (!state.isExporting) return;
+
+        // Determine progress from master video clock or wall-clock fallback
+        let masterVid = vids[0];
+        for (const v of vids) {
+          if ((v.duration || 0) > (masterVid.duration || 0)) masterVid = v;
+        }
+
+        const wallElapsed = (performance.now() - exportWallStart) / 1000;
+        const vidTime = masterVid.element.currentTime;
+        const effectiveTime = Math.max(vidTime, state.trimStart + wallElapsed * 0.98);
+
+        renderCanvasFrame(true);
+
+        const pct = Math.min(100, Math.max(0, ((effectiveTime - state.trimStart) / clipDuration) * 100));
+        bar.style.width = `${pct.toFixed(1)}%`;
+        pctLbl.textContent = `${Math.round(pct)}%`;
+
+        if (vidTime >= state.trimEnd || wallElapsed >= clipDuration + 0.15 || masterVid.element.ended) {
+          if (recorder.state === 'recording') {
+            recorder.stop();
+          }
+          return;
+        }
+
+        requestAnimationFrame(exportLoop);
+      }
+
+      requestAnimationFrame(exportLoop);
+    }
+
+    function cancelActiveExport() {
+      if (!state.isExporting) return;
+      state.exportCancelled = true;
+      if (state.activeRecorder && state.activeRecorder.state === 'recording') {
+        state.activeRecorder.stop();
+      } else {
+        state.isExporting = false;
+        document.getElementById('exportModal').classList.add('hidden');
+      }
+    }
+
+    function triggerBlobDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }
+
+    /* =========================================================================
+       PROJECT RESET
+       ========================================================================= */
+    function resetAllProject() {
+      if (state.isExporting) return;
+      pausePlayback();
+
+      disposeMediaObject(state.singleMedia);
+      disposeMediaObject(state.compareA);
+      disposeMediaObject(state.compareB);
+
+      state.singleMedia = null;
+      state.compareA = null;
+      state.compareB = null;
+      state.textLayersSingle = [];
+      state.textLayersCompare = [];
+      state.selectedTextId = null;
+
+      document.getElementById('singleFileInfo').textContent = 'No file loaded yet.';
+      document.getElementById('infoSlotA').textContent = 'Not loaded';
+      document.getElementById('infoSlotB').textContent = 'Not loaded';
+      document.getElementById('emptyCompareAStatus').textContent = 'Empty';
+      document.getElementById('emptyCompareBStatus').textContent = 'Empty';
+      document.getElementById('chkPreviewCroppedOnly').checked = false;
+      state.crop.previewCroppedOnly = false;
+
+      resetCrop(false);
+      recalculateTimelineBounds(true);
+      refreshTextLayersUI();
+      refreshWorkspaceVisibility();
+      showToast('Workspace reset.');
+    }
+
+    // Initial UI setup
+    refreshTextLayersUI();
+    refreshWorkspaceVisibility();
+  </script>
+</body>
+</html>
